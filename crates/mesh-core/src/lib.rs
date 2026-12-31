@@ -514,7 +514,10 @@ mod tests {
         assert!(mesh.bounds().is_some());
         assert!(matches!(
             mesh.triangulate(),
-            Err(MeshError::InvalidIndex { face: 0, vertex: 99 })
+            Err(MeshError::InvalidIndex {
+                face: 0,
+                vertex: 99
+            })
         ));
     }
 
@@ -535,10 +538,7 @@ mod tests {
 
     #[test]
     fn repeated_face_vertices_are_rejected() {
-        let result = Mesh::new(
-            vec![Vec3::ZERO, Vec3::X, Vec3::Y],
-            vec![vec![0, 1, 0]],
-        );
+        let result = Mesh::new(vec![Vec3::ZERO, Vec3::X, Vec3::Y], vec![vec![0, 1, 0]]);
         assert_eq!(
             result.unwrap_err(),
             MeshError::RepeatedVertex { face: 0, vertex: 0 }
@@ -562,5 +562,4 @@ mod tests {
         };
         assert_eq!(mesh.bounds(), None);
     }
-
 }
