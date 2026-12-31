@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/mesh-core"]
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-or-later"
+rust-version = "1.85"
+
+[workspace.dependencies]
+glam = { version = "0.30", features = ["serde"] }
+thiserror = "2"
