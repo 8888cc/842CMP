@@ -48,6 +48,8 @@ pub enum TransformError {
     NonFiniteValue,
     #[error("transform operation would produce a non-finite value")]
     NonFiniteResult,
+    #[error("snap increment must be finite and greater than zero")]
+    InvalidSnapIncrement,
 }
 
 fn normalize_vec3(value: Vec3) -> Option<Vec3> {
@@ -85,6 +87,32 @@ fn normalize_quat(value: Quat) -> Option<Quat> {
         return None;
     }
     Some(scaled / length)
+}
+
+/// A principal object axis used by numeric and gizmo transform operations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformAxis {
+    X,
+    Y,
+    Z,
+}
+
+impl TransformAxis {
+    fn vector(self) -> Vec3 {
+        match self {
+            Self::X => Vec3::X,
+            Self::Y => Vec3::Y,
+            Self::Z => Vec3::Z,
+        }
+    }
+
+    fn component(self) -> usize {
+        match self {
+            Self::X => 0,
+            Self::Y => 1,
+            Self::Z => 2,
+        }
+    }
 }
 
 /// Non-destructive object transform. Geometry remains in local space until
@@ -153,6 +181,42 @@ impl Transform {
         Ok(())
     }
 
+    /// Move relative to the object's current orientation.
+    pub fn move_local(&mut self, delta: Vec3) -> Result<(), TransformError> {
+        if !delta.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        let rotation = normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
+        self.move_by(rotation * delta)
+    }
+
+    /// Move along one world-space principal axis.
+    pub fn move_along_axis(&mut self, axis: TransformAxis, distance: f32) -> Result<(), TransformError> {
+        if !distance.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        self.move_by(axis.vector() * distance)
+    }
+
+    /// Snap the resulting world position to a positive grid increment.
+    pub fn move_by_snapped(&mut self, delta: Vec3, increment: f32) -> Result<(), TransformError> {
+        if !increment.is_finite() || increment <= 0.0 {
+            return Err(TransformError::InvalidSnapIncrement);
+        }
+        if !delta.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        let next = (self.position + delta) / increment;
+        if !next.is_finite() {
+            return Err(TransformError::NonFiniteResult);
+        }
+        let snapped = next.round() * increment;
+        if !snapped.is_finite() {
+            return Err(TransformError::NonFiniteResult);
+        }
+        self.set_position(snapped)
+    }
+
     pub fn rotate_world(&mut self, axis: Vec3, radians: f32) -> Result<(), TransformError> {
         self.rotate(axis, radians, true)
     }
@@ -182,11 +246,51 @@ impl Transform {
         Ok(())
     }
 
+    /// Rotate by degrees, avoiding UI-side degree/radian conversion mistakes.
+    pub fn rotate_world_degrees(&mut self, axis: Vec3, degrees: f32) -> Result<(), TransformError> {
+        if !degrees.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        self.rotate_world(axis, degrees.to_radians())
+    }
+
+    pub fn rotate_local_degrees(&mut self, axis: Vec3, degrees: f32) -> Result<(), TransformError> {
+        if !degrees.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        self.rotate_local(axis, degrees.to_radians())
+    }
+
+    /// Rotate by the nearest multiple of a positive angular increment in radians.
+    pub fn rotate_world_snapped(&mut self, axis: Vec3, radians: f32, increment: f32) -> Result<(), TransformError> {
+        if !increment.is_finite() || increment <= 0.0 {
+            return Err(TransformError::InvalidSnapIncrement);
+        }
+        if !radians.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        self.rotate_world(axis, (radians / increment).round() * increment)
+    }
+
     pub fn scale_by(&mut self, factors: Vec3) -> Result<(), TransformError> {
         if !factors.is_finite() {
             return Err(TransformError::NonFiniteValue);
         }
         let next = self.scale * factors;
+        if !next.is_finite() {
+            return Err(TransformError::NonFiniteResult);
+        }
+        self.scale = next;
+        Ok(())
+    }
+
+    /// Scale one local object axis without changing the other scale components.
+    pub fn scale_axis(&mut self, axis: TransformAxis, factor: f32) -> Result<(), TransformError> {
+        if !factor.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        let mut next = self.scale;
+        next[axis.component()] *= factor;
         if !next.is_finite() {
             return Err(TransformError::NonFiniteResult);
         }
@@ -561,4 +665,48 @@ mod tests {
         };
         assert_eq!(mesh.bounds(), None);
     }
+    #[test]
+    fn local_move_follows_object_orientation() {
+        let mut transform = Transform::default();
+        transform.rotate_world(Vec3::Z, std::f32::consts::FRAC_PI_2).unwrap();
+        transform.move_local(Vec3::X).unwrap();
+        assert!((transform.position() - Vec3::Y).length() < 1.0e-5);
+    }
+
+    #[test]
+    fn axis_move_and_scale_only_change_selected_axis() {
+        let mut transform = Transform::default();
+        transform.move_along_axis(TransformAxis::Y, 3.0).unwrap();
+        transform.scale_axis(TransformAxis::Z, 2.5).unwrap();
+        assert_eq!(transform.position(), Vec3::new(0.0, 3.0, 0.0));
+        assert_eq!(transform.scale(), Vec3::new(1.0, 1.0, 2.5));
+    }
+
+    #[test]
+    fn degree_rotation_and_snapping_are_deterministic() {
+        let mut transform = Transform::default();
+        transform.rotate_world_degrees(Vec3::Z, 89.0).unwrap();
+        transform.rotate_world_snapped(Vec3::Z, 0.2, 0.5).unwrap();
+        let expected = Quat::from_rotation_z(1.0);
+        assert!(transform.rotation().abs_diff_eq(expected, 1.0e-5));
+    }
+
+    #[test]
+    fn snapped_move_validates_increment_and_is_atomic() {
+        let mut transform = Transform::default();
+        assert_eq!(transform.move_by_snapped(Vec3::X, 0.0), Err(TransformError::InvalidSnapIncrement));
+        assert_eq!(transform.position(), Vec3::ZERO);
+        transform.move_by_snapped(Vec3::new(0.62, 1.24, -0.61), 0.5).unwrap();
+        assert_eq!(transform.position(), Vec3::new(0.5, 1.0, -0.5));
+    }
+
+    #[test]
+    fn axis_and_degree_operations_reject_non_finite_inputs() {
+        let mut transform = Transform::default();
+        assert_eq!(transform.move_along_axis(TransformAxis::X, f32::NAN), Err(TransformError::NonFiniteValue));
+        assert_eq!(transform.rotate_local_degrees(Vec3::Z, f32::INFINITY), Err(TransformError::NonFiniteValue));
+        assert_eq!(transform.scale_axis(TransformAxis::Y, f32::NAN), Err(TransformError::NonFiniteValue));
+        assert_eq!(transform, Transform::default());
+    }
+
 }
