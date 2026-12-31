@@ -192,8 +192,7 @@ impl Transform {
         if !self.position.is_finite() || !self.scale.is_finite() {
             return Err(TransformError::NonFiniteValue);
         }
-        let rotation =
-            normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
+        let rotation = normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
         let matrix = Mat4::from_scale_rotation_translation(self.scale, rotation, self.position);
         if !matrix.is_finite() {
             return Err(TransformError::NonFiniteResult);
