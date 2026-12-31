@@ -217,6 +217,9 @@ impl Mesh {
             return Err(MeshError::InvalidSize);
         }
         let h = size * 0.5;
+        if h == 0.0 {
+            return Err(MeshError::InvalidSize);
+        }
         let vertices = vec![
             Vec3::new(-h, -h, -h),
             Vec3::new(h, -h, -h),
@@ -376,7 +379,7 @@ mod tests {
 
     #[test]
     fn cube_rejects_invalid_sizes() {
-        for size in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        for size in [0.0, -1.0, f32::NAN, f32::INFINITY, f32::from_bits(1)] {
             assert_eq!(Mesh::cube(size).unwrap_err(), MeshError::InvalidSize);
         }
     }
