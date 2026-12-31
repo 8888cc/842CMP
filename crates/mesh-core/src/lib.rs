@@ -28,6 +28,8 @@ pub enum MeshError {
     NonFiniteVertex,
     #[error("mesh transform matrix contains a non-finite value")]
     NonFiniteMatrix,
+    #[error("mesh operation input contains a non-finite value")]
+    NonFiniteInput,
     #[error("mesh operation would produce a non-finite vertex")]
     NonFiniteResult,
 }
@@ -162,7 +164,7 @@ impl Transform {
         world_space: bool,
     ) -> Result<(), TransformError> {
         if !radians.is_finite() {
-            return Err(TransformError::InvalidAxis);
+            return Err(TransformError::NonFiniteValue);
         }
         let axis = normalize_vec3(axis).ok_or(TransformError::InvalidAxis)?;
         let rotation = normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
@@ -279,6 +281,7 @@ impl Mesh {
     }
 
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
+        self.validate().ok()?;
         let first = *self.vertices.first()?;
         let (mut min, mut max) = (first, first);
         for &vertex in self.vertices.iter().skip(1) {
@@ -289,20 +292,21 @@ impl Mesh {
     }
 
     /// Fan-triangulate convex polygon faces. Use a tessellator for concave polygons.
-    pub fn triangulate(&self) -> Vec<[u32; 3]> {
+    pub fn triangulate(&self) -> Result<Vec<[u32; 3]>, MeshError> {
+        self.validate()?;
         let mut triangles = Vec::new();
         for face in &self.faces {
             for i in 1..face.len().saturating_sub(1) {
                 triangles.push([face[0], face[i], face[i + 1]]);
             }
         }
-        triangles
+        Ok(triangles)
     }
 
     pub fn translate(&mut self, offset: Vec3) -> Result<(), MeshError> {
         self.validate()?;
         if !offset.is_finite() {
-            return Err(MeshError::NonFiniteResult);
+            return Err(MeshError::NonFiniteInput);
         }
         let transformed: Vec<Vec3> = self
             .vertices
@@ -319,7 +323,7 @@ impl Mesh {
     pub fn scale(&mut self, factors: Vec3) -> Result<(), MeshError> {
         self.validate()?;
         if !factors.is_finite() {
-            return Err(MeshError::NonFiniteResult);
+            return Err(MeshError::NonFiniteInput);
         }
         let transformed: Vec<Vec3> = self
             .vertices
@@ -343,7 +347,7 @@ mod tests {
         let cube = Mesh::cube(2.0).unwrap();
         assert_eq!(cube.vertices.len(), 8);
         assert_eq!(cube.faces.len(), 6);
-        assert_eq!(cube.triangulate().len(), 12);
+        assert_eq!(cube.triangulate().unwrap().len(), 12);
     }
 
     #[test]
@@ -470,4 +474,41 @@ mod tests {
         ));
         assert_eq!(mesh, before);
     }
+    #[test]
+    fn non_finite_rotation_angle_reports_invalid_value() {
+        let mut transform = Transform::default();
+        assert_eq!(
+            transform.rotate_world(Vec3::Z, f32::NAN),
+            Err(TransformError::NonFiniteValue)
+        );
+    }
+
+    #[test]
+    fn invalid_mesh_queries_are_rejected() {
+        let mesh = Mesh {
+            vertices: vec![Vec3::ZERO; 3],
+            faces: vec![vec![0, 1, 99]],
+        };
+        assert_eq!(mesh.bounds(), None);
+        assert!(matches!(
+            mesh.triangulate(),
+            Err(MeshError::InvalidIndex { face: 0, vertex: 99 })
+        ));
+    }
+
+    #[test]
+    fn non_finite_mesh_operation_inputs_are_distinguished() {
+        let mut mesh = Mesh::cube(1.0).unwrap();
+        let before = mesh.clone();
+        assert_eq!(
+            mesh.translate(Vec3::splat(f32::NAN)),
+            Err(MeshError::NonFiniteInput)
+        );
+        assert_eq!(
+            mesh.scale(Vec3::splat(f32::INFINITY)),
+            Err(MeshError::NonFiniteInput)
+        );
+        assert_eq!(mesh, before);
+    }
+
 }
