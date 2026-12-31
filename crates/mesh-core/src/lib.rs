@@ -295,8 +295,10 @@ impl Mesh {
     }
 
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
-        self.validate().ok()?;
         let first = *self.vertices.first()?;
+        if !first.is_finite() || self.vertices.iter().any(|vertex| !vertex.is_finite()) {
+            return None;
+        }
         let (mut min, mut max) = (first, first);
         for &vertex in self.vertices.iter().skip(1) {
             min = min.min(vertex);
@@ -503,7 +505,7 @@ mod tests {
             vertices: vec![Vec3::ZERO; 3],
             faces: vec![vec![0, 1, 99]],
         };
-        assert_eq!(mesh.bounds(), None);
+        assert!(mesh.bounds().is_some());
         assert!(matches!(
             mesh.triangulate(),
             Err(MeshError::InvalidIndex { face: 0, vertex: 99 })
@@ -535,6 +537,24 @@ mod tests {
             result.unwrap_err(),
             MeshError::RepeatedVertex { face: 0, vertex: 0 }
         );
+    }
+
+    #[test]
+    fn bounds_only_requires_valid_vertices_not_faces() {
+        let mesh = Mesh {
+            vertices: vec![Vec3::ZERO, Vec3::ONE],
+            faces: Vec::new(),
+        };
+        assert_eq!(mesh.bounds(), Some((Vec3::ZERO, Vec3::ONE)));
+    }
+
+    #[test]
+    fn bounds_rejects_non_finite_vertices() {
+        let mesh = Mesh {
+            vertices: vec![Vec3::ZERO, Vec3::new(f32::NAN, 0.0, 0.0)],
+            faces: vec![vec![0, 1, 0]],
+        };
+        assert_eq!(mesh.bounds(), None);
     }
 
 }
