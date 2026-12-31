@@ -165,8 +165,7 @@ impl Transform {
             return Err(TransformError::InvalidAxis);
         }
         let axis = normalize_vec3(axis).ok_or(TransformError::InvalidAxis)?;
-        let rotation =
-            normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
+        let rotation = normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
         let delta = Quat::from_axis_angle(axis, radians);
         let next = if world_space {
             delta * rotation
@@ -306,7 +305,11 @@ impl Mesh {
         if !offset.is_finite() {
             return Err(MeshError::NonFiniteResult);
         }
-        let transformed: Vec<Vec3> = self.vertices.iter().map(|&vertex| vertex + offset).collect();
+        let transformed: Vec<Vec3> = self
+            .vertices
+            .iter()
+            .map(|&vertex| vertex + offset)
+            .collect();
         if transformed.iter().any(|vertex| !vertex.is_finite()) {
             return Err(MeshError::NonFiniteResult);
         }
@@ -319,7 +322,11 @@ impl Mesh {
         if !factors.is_finite() {
             return Err(MeshError::NonFiniteResult);
         }
-        let transformed: Vec<Vec3> = self.vertices.iter().map(|&vertex| vertex * factors).collect();
+        let transformed: Vec<Vec3> = self
+            .vertices
+            .iter()
+            .map(|&vertex| vertex * factors)
+            .collect();
         if transformed.iter().any(|vertex| !vertex.is_finite()) {
             return Err(MeshError::NonFiniteResult);
         }
@@ -426,9 +433,7 @@ mod tests {
         transform
             .set_rotation(Quat::from_xyzw(f32::MAX, f32::MAX, 0.0, 0.0))
             .unwrap();
-        transform
-            .rotate_world(Vec3::splat(f32::MAX), 0.25)
-            .unwrap();
+        transform.rotate_world(Vec3::splat(f32::MAX), 0.25).unwrap();
         assert!(transform.matrix().unwrap().is_finite());
     }
 
