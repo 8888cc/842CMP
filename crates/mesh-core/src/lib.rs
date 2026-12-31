@@ -1,6 +1,8 @@
 //! Lightweight, renderer-independent mesh primitives and editing operations.
 //! The core intentionally avoids GPU/UI dependencies so it can run on low-end Android.
 
+use std::collections::HashSet;
+
 use glam::{Mat4, Quat, Vec3};
 use thiserror::Error;
 
@@ -255,7 +257,8 @@ impl Mesh {
             if face.len() < 3 {
                 return Err(MeshError::DegenerateFace { face: face_index });
             }
-            for (index, &vertex) in face.iter().enumerate() {
+            let mut seen = HashSet::with_capacity(face.len());
+            for &vertex in face {
                 let vertex_index = usize::try_from(vertex).map_err(|_| {
                     MeshError::InvalidIndex {
                         face: face_index,
@@ -268,7 +271,7 @@ impl Mesh {
                         vertex,
                     });
                 }
-                if face[..index].contains(&vertex) {
+                if !seen.insert(vertex) {
                     return Err(MeshError::RepeatedVertex {
                         face: face_index,
                         vertex,
