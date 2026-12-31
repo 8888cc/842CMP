@@ -259,12 +259,11 @@ impl Mesh {
             }
             let mut seen = HashSet::with_capacity(face.len());
             for &vertex in face {
-                let vertex_index = usize::try_from(vertex).map_err(|_| {
-                    MeshError::InvalidIndex {
+                let vertex_index =
+                    usize::try_from(vertex).map_err(|_| MeshError::InvalidIndex {
                         face: face_index,
                         vertex,
-                    }
-                })?;
+                    })?;
                 if vertex_index >= self.vertices.len() {
                     return Err(MeshError::InvalidIndex {
                         face: face_index,
