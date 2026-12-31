@@ -1,6 +1,8 @@
 //! Lightweight, renderer-independent mesh primitives and editing operations.
 //! The core intentionally avoids GPU/UI dependencies so it can run on low-end Android.
 
+use std::collections::HashSet;
+
 use glam::{Mat4, Quat, Vec3};
 use thiserror::Error;
 
@@ -18,29 +20,80 @@ pub enum MeshError {
     EmptyVertices,
     #[error("a mesh must contain at least one face")]
     EmptyFaces,
+    #[error("cube size must be finite and greater than zero")]
+    InvalidSize,
     #[error("face {face} has fewer than three vertices")]
     DegenerateFace { face: usize },
+    #[error("face {face} references vertex {vertex} more than once")]
+    RepeatedVertex { face: usize, vertex: u32 },
     #[error("face {face} references missing vertex {vertex}")]
     InvalidIndex { face: usize, vertex: u32 },
     #[error("mesh contains a non-finite vertex coordinate")]
     NonFiniteVertex,
+    #[error("mesh transform matrix contains a non-finite value")]
+    NonFiniteMatrix,
+    #[error("mesh operation input contains a non-finite value")]
+    NonFiniteInput,
+    #[error("mesh operation would produce a non-finite vertex")]
+    NonFiniteResult,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum TransformError {
     #[error("rotation axis must be finite and non-zero")]
     InvalidAxis,
+    #[error("rotation quaternion must be finite and non-zero")]
+    InvalidRotation,
     #[error("transform values must be finite")]
     NonFiniteValue,
+    #[error("transform operation would produce a non-finite value")]
+    NonFiniteResult,
+}
+
+fn normalize_vec3(value: Vec3) -> Option<Vec3> {
+    if !value.is_finite() {
+        return None;
+    }
+    let largest = value.abs().max_element();
+    if largest == 0.0 {
+        return None;
+    }
+    let scaled = value / largest;
+    Some(scaled / scaled.length())
+}
+
+fn normalize_quat(value: Quat) -> Option<Quat> {
+    if !value.is_finite() {
+        return None;
+    }
+    let largest = value
+        .to_array()
+        .into_iter()
+        .map(f32::abs)
+        .fold(0.0_f32, f32::max);
+    if largest == 0.0 {
+        return None;
+    }
+    let scaled = Quat::from_xyzw(
+        value.x / largest,
+        value.y / largest,
+        value.z / largest,
+        value.w / largest,
+    );
+    let length = scaled.length();
+    if !length.is_finite() || length == 0.0 {
+        return None;
+    }
+    Some(scaled / length)
 }
 
 /// Non-destructive object transform. Geometry remains in local space until
-/// `matrix()` is applied by the renderer or an explicit bake operation.
+/// matrix() is applied by the renderer or an explicit bake operation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform {
-    pub position: Vec3,
-    pub rotation: Quat,
-    pub scale: Vec3,
+    position: Vec3,
+    rotation: Quat,
+    scale: Vec3,
 }
 
 impl Default for Transform {
@@ -54,47 +107,103 @@ impl Default for Transform {
 }
 
 impl Transform {
-    /// Move in world-space units.
+    pub fn position(&self) -> Vec3 {
+        self.position
+    }
+
+    pub fn rotation(&self) -> Quat {
+        self.rotation
+    }
+
+    pub fn scale(&self) -> Vec3 {
+        self.scale
+    }
+
+    pub fn set_position(&mut self, position: Vec3) -> Result<(), TransformError> {
+        if !position.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        self.position = position;
+        Ok(())
+    }
+
+    pub fn set_rotation(&mut self, rotation: Quat) -> Result<(), TransformError> {
+        self.rotation = normalize_quat(rotation).ok_or(TransformError::InvalidRotation)?;
+        Ok(())
+    }
+
+    pub fn set_scale(&mut self, scale: Vec3) -> Result<(), TransformError> {
+        if !scale.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        self.scale = scale;
+        Ok(())
+    }
+
+    /// Move in world-space units. The operation is atomic on failure.
     pub fn move_by(&mut self, delta: Vec3) -> Result<(), TransformError> {
         if !delta.is_finite() {
             return Err(TransformError::NonFiniteValue);
         }
-        self.position += delta;
+        let next = self.position + delta;
+        if !next.is_finite() {
+            return Err(TransformError::NonFiniteResult);
+        }
+        self.position = next;
         Ok(())
     }
 
-    /// Rotate around a world-space axis by radians.
     pub fn rotate_world(&mut self, axis: Vec3, radians: f32) -> Result<(), TransformError> {
-        if !radians.is_finite() || !axis.is_finite() || axis.length_squared() <= f32::EPSILON {
-            return Err(TransformError::InvalidAxis);
-        }
-        let delta = Quat::from_axis_angle(axis.normalize(), radians);
-        self.rotation = (delta * self.rotation).normalize();
-        Ok(())
+        self.rotate(axis, radians, true)
     }
 
-    /// Rotate around an object-local axis by radians.
     pub fn rotate_local(&mut self, axis: Vec3, radians: f32) -> Result<(), TransformError> {
-        if !radians.is_finite() || !axis.is_finite() || axis.length_squared() <= f32::EPSILON {
-            return Err(TransformError::InvalidAxis);
+        self.rotate(axis, radians, false)
+    }
+
+    fn rotate(
+        &mut self,
+        axis: Vec3,
+        radians: f32,
+        world_space: bool,
+    ) -> Result<(), TransformError> {
+        if !radians.is_finite() {
+            return Err(TransformError::NonFiniteValue);
         }
-        let delta = Quat::from_axis_angle(axis.normalize(), radians);
-        self.rotation = (self.rotation * delta).normalize();
+        let axis = normalize_vec3(axis).ok_or(TransformError::InvalidAxis)?;
+        let rotation = normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
+        let delta = Quat::from_axis_angle(axis, radians);
+        let next = if world_space {
+            delta * rotation
+        } else {
+            rotation * delta
+        };
+        self.rotation = normalize_quat(next).ok_or(TransformError::NonFiniteResult)?;
         Ok(())
     }
 
-    /// Scale each local axis multiplicatively.
     pub fn scale_by(&mut self, factors: Vec3) -> Result<(), TransformError> {
         if !factors.is_finite() {
             return Err(TransformError::NonFiniteValue);
         }
-        self.scale *= factors;
+        let next = self.scale * factors;
+        if !next.is_finite() {
+            return Err(TransformError::NonFiniteResult);
+        }
+        self.scale = next;
         Ok(())
     }
 
-    /// Compose a column-major model matrix in scale-rotate-translate order.
-    pub fn matrix(&self) -> Mat4 {
-        Mat4::from_scale_rotation_translation(self.scale, self.rotation.normalize(), self.position)
+    pub fn matrix(&self) -> Result<Mat4, TransformError> {
+        if !self.position.is_finite() || !self.scale.is_finite() {
+            return Err(TransformError::NonFiniteValue);
+        }
+        let rotation = normalize_quat(self.rotation).ok_or(TransformError::InvalidRotation)?;
+        let matrix = Mat4::from_scale_rotation_translation(self.scale, rotation, self.position);
+        if !matrix.is_finite() {
+            return Err(TransformError::NonFiniteResult);
+        }
+        Ok(matrix)
     }
 }
 
@@ -106,7 +215,13 @@ impl Mesh {
     }
 
     pub fn cube(size: f32) -> Result<Self, MeshError> {
-        let h = size.abs() * 0.5;
+        if !size.is_finite() || size <= 0.0 {
+            return Err(MeshError::InvalidSize);
+        }
+        let h = size * 0.5;
+        if h == 0.0 {
+            return Err(MeshError::InvalidSize);
+        }
         let vertices = vec![
             Vec3::new(-h, -h, -h),
             Vec3::new(h, -h, -h),
@@ -135,16 +250,28 @@ impl Mesh {
         if self.faces.is_empty() {
             return Err(MeshError::EmptyFaces);
         }
-        if self.vertices.iter().any(|v| !v.is_finite()) {
+        if self.vertices.iter().any(|vertex| !vertex.is_finite()) {
             return Err(MeshError::NonFiniteVertex);
         }
         for (face_index, face) in self.faces.iter().enumerate() {
             if face.len() < 3 {
                 return Err(MeshError::DegenerateFace { face: face_index });
             }
+            let mut seen = HashSet::with_capacity(face.len());
             for &vertex in face {
-                if vertex as usize >= self.vertices.len() {
+                let vertex_index =
+                    usize::try_from(vertex).map_err(|_| MeshError::InvalidIndex {
+                        face: face_index,
+                        vertex,
+                    })?;
+                if vertex_index >= self.vertices.len() {
                     return Err(MeshError::InvalidIndex {
+                        face: face_index,
+                        vertex,
+                    });
+                }
+                if !seen.insert(vertex) {
+                    return Err(MeshError::RepeatedVertex {
                         face: face_index,
                         vertex,
                     });
@@ -154,14 +281,29 @@ impl Mesh {
         Ok(())
     }
 
-    pub fn transform(&mut self, matrix: Mat4) {
-        for vertex in &mut self.vertices {
-            *vertex = matrix.transform_point3(*vertex);
+    /// Apply a matrix atomically. Invalid matrices or results leave the mesh unchanged.
+    pub fn transform(&mut self, matrix: Mat4) -> Result<(), MeshError> {
+        self.validate()?;
+        if !matrix.is_finite() {
+            return Err(MeshError::NonFiniteMatrix);
         }
+        let transformed: Vec<Vec3> = self
+            .vertices
+            .iter()
+            .map(|&vertex| matrix.transform_point3(vertex))
+            .collect();
+        if transformed.iter().any(|vertex| !vertex.is_finite()) {
+            return Err(MeshError::NonFiniteResult);
+        }
+        self.vertices = transformed;
+        Ok(())
     }
 
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
         let first = *self.vertices.first()?;
+        if !first.is_finite() || self.vertices.iter().any(|vertex| !vertex.is_finite()) {
+            return None;
+        }
         let (mut min, mut max) = (first, first);
         for &vertex in self.vertices.iter().skip(1) {
             min = min.min(vertex);
@@ -171,26 +313,49 @@ impl Mesh {
     }
 
     /// Fan-triangulate convex polygon faces. Use a tessellator for concave polygons.
-    pub fn triangulate(&self) -> Vec<[u32; 3]> {
+    pub fn triangulate(&self) -> Result<Vec<[u32; 3]>, MeshError> {
+        self.validate()?;
         let mut triangles = Vec::new();
         for face in &self.faces {
             for i in 1..face.len().saturating_sub(1) {
                 triangles.push([face[0], face[i], face[i + 1]]);
             }
         }
-        triangles
+        Ok(triangles)
     }
 
-    pub fn translate(&mut self, offset: Vec3) {
-        for vertex in &mut self.vertices {
-            *vertex += offset;
+    pub fn translate(&mut self, offset: Vec3) -> Result<(), MeshError> {
+        self.validate()?;
+        if !offset.is_finite() {
+            return Err(MeshError::NonFiniteInput);
         }
+        let transformed: Vec<Vec3> = self
+            .vertices
+            .iter()
+            .map(|&vertex| vertex + offset)
+            .collect();
+        if transformed.iter().any(|vertex| !vertex.is_finite()) {
+            return Err(MeshError::NonFiniteResult);
+        }
+        self.vertices = transformed;
+        Ok(())
     }
 
-    pub fn scale(&mut self, factors: Vec3) {
-        for vertex in &mut self.vertices {
-            *vertex *= factors;
+    pub fn scale(&mut self, factors: Vec3) -> Result<(), MeshError> {
+        self.validate()?;
+        if !factors.is_finite() {
+            return Err(MeshError::NonFiniteInput);
         }
+        let transformed: Vec<Vec3> = self
+            .vertices
+            .iter()
+            .map(|&vertex| vertex * factors)
+            .collect();
+        if transformed.iter().any(|vertex| !vertex.is_finite()) {
+            return Err(MeshError::NonFiniteResult);
+        }
+        self.vertices = transformed;
+        Ok(())
     }
 }
 
@@ -203,7 +368,7 @@ mod tests {
         let cube = Mesh::cube(2.0).unwrap();
         assert_eq!(cube.vertices.len(), 8);
         assert_eq!(cube.faces.len(), 6);
-        assert_eq!(cube.triangulate().len(), 12);
+        assert_eq!(cube.triangulate().unwrap().len(), 12);
     }
 
     #[test]
@@ -215,9 +380,16 @@ mod tests {
     }
 
     #[test]
-    fn transform_updates_vertices() {
+    fn cube_rejects_invalid_sizes() {
+        for size in [0.0, -1.0, f32::NAN, f32::INFINITY, f32::from_bits(1)] {
+            assert_eq!(Mesh::cube(size).unwrap_err(), MeshError::InvalidSize);
+        }
+    }
+
+    #[test]
+    fn translate_updates_vertices() {
         let mut cube = Mesh::cube(2.0).unwrap();
-        cube.translate(Vec3::new(3.0, 0.0, 0.0));
+        cube.translate(Vec3::new(3.0, 0.0, 0.0)).unwrap();
         let (min, max) = cube.bounds().unwrap();
         assert_eq!(min.x, 2.0);
         assert_eq!(max.x, 4.0);
@@ -240,9 +412,34 @@ mod tests {
             .rotate_world(Vec3::Z, std::f32::consts::FRAC_PI_2)
             .unwrap();
         transform.scale_by(Vec3::splat(2.0)).unwrap();
-
-        let point = transform.matrix().transform_point3(Vec3::X);
+        let point = transform.matrix().unwrap().transform_point3(Vec3::X);
         assert!((point - Vec3::new(1.0, 2.0, 0.0)).length() < 1.0e-5);
+    }
+
+    #[test]
+    fn transform_rejects_invalid_rotation() {
+        let mut transform = Transform::default();
+        assert_eq!(
+            transform.set_rotation(Quat::from_xyzw(0.0, 0.0, 0.0, 0.0)),
+            Err(TransformError::InvalidRotation)
+        );
+    }
+
+    #[test]
+    fn transform_operations_are_atomic_on_overflow() {
+        let mut transform = Transform::default();
+        transform.set_position(Vec3::splat(f32::MAX)).unwrap();
+        assert_eq!(
+            transform.move_by(Vec3::splat(f32::MAX)),
+            Err(TransformError::NonFiniteResult)
+        );
+        assert_eq!(transform.position(), Vec3::splat(f32::MAX));
+        transform.set_scale(Vec3::splat(f32::MAX)).unwrap();
+        assert_eq!(
+            transform.scale_by(Vec3::splat(2.0)),
+            Err(TransformError::NonFiniteResult)
+        );
+        assert_eq!(transform.scale(), Vec3::splat(f32::MAX));
     }
 
     #[test]
@@ -252,5 +449,116 @@ mod tests {
             transform.rotate_world(Vec3::ZERO, 1.0),
             Err(TransformError::InvalidAxis)
         );
+    }
+
+    #[test]
+    fn large_finite_rotation_inputs_are_normalized_safely() {
+        let mut transform = Transform::default();
+        transform
+            .set_rotation(Quat::from_xyzw(f32::MAX, f32::MAX, 0.0, 0.0))
+            .unwrap();
+        transform.rotate_world(Vec3::splat(f32::MAX), 0.25).unwrap();
+        assert!(transform.matrix().unwrap().is_finite());
+    }
+
+    #[test]
+    fn mesh_transform_rejects_non_finite_matrix_without_mutation() {
+        let mut mesh = Mesh::cube(2.0).unwrap();
+        let before = mesh.clone();
+        let matrix = Mat4::from_cols_array(&[f32::NAN; 16]);
+        assert_eq!(mesh.transform(matrix), Err(MeshError::NonFiniteMatrix));
+        assert_eq!(mesh, before);
+    }
+
+    #[test]
+    fn translate_rejects_overflow_without_mutation() {
+        let mut mesh = Mesh::cube(2.0).unwrap();
+        mesh.vertices[0].x = f32::MAX;
+        let before = mesh.clone();
+        assert_eq!(
+            mesh.translate(Vec3::splat(f32::MAX)),
+            Err(MeshError::NonFiniteResult)
+        );
+        assert_eq!(mesh, before);
+    }
+
+    #[test]
+    fn invalid_public_mesh_data_is_rejected_before_mutation() {
+        let mut mesh = Mesh {
+            vertices: vec![Vec3::ZERO; 3],
+            faces: vec![vec![0, 1, 99]],
+        };
+        let before = mesh.clone();
+        assert!(matches!(
+            mesh.translate(Vec3::X),
+            Err(MeshError::InvalidIndex { .. })
+        ));
+        assert_eq!(mesh, before);
+    }
+    #[test]
+    fn non_finite_rotation_angle_reports_invalid_value() {
+        let mut transform = Transform::default();
+        assert_eq!(
+            transform.rotate_world(Vec3::Z, f32::NAN),
+            Err(TransformError::NonFiniteValue)
+        );
+    }
+
+    #[test]
+    fn invalid_mesh_queries_are_rejected() {
+        let mesh = Mesh {
+            vertices: vec![Vec3::ZERO; 3],
+            faces: vec![vec![0, 1, 99]],
+        };
+        assert!(mesh.bounds().is_some());
+        assert!(matches!(
+            mesh.triangulate(),
+            Err(MeshError::InvalidIndex {
+                face: 0,
+                vertex: 99
+            })
+        ));
+    }
+
+    #[test]
+    fn non_finite_mesh_operation_inputs_are_distinguished() {
+        let mut mesh = Mesh::cube(1.0).unwrap();
+        let before = mesh.clone();
+        assert_eq!(
+            mesh.translate(Vec3::splat(f32::NAN)),
+            Err(MeshError::NonFiniteInput)
+        );
+        assert_eq!(
+            mesh.scale(Vec3::splat(f32::INFINITY)),
+            Err(MeshError::NonFiniteInput)
+        );
+        assert_eq!(mesh, before);
+    }
+
+    #[test]
+    fn repeated_face_vertices_are_rejected() {
+        let result = Mesh::new(vec![Vec3::ZERO, Vec3::X, Vec3::Y], vec![vec![0, 1, 0]]);
+        assert_eq!(
+            result.unwrap_err(),
+            MeshError::RepeatedVertex { face: 0, vertex: 0 }
+        );
+    }
+
+    #[test]
+    fn bounds_only_requires_valid_vertices_not_faces() {
+        let mesh = Mesh {
+            vertices: vec![Vec3::ZERO, Vec3::ONE],
+            faces: Vec::new(),
+        };
+        assert_eq!(mesh.bounds(), Some((Vec3::ZERO, Vec3::ONE)));
+    }
+
+    #[test]
+    fn bounds_rejects_non_finite_vertices() {
+        let mesh = Mesh {
+            vertices: vec![Vec3::ZERO, Vec3::new(f32::NAN, 0.0, 0.0)],
+            faces: vec![vec![0, 1, 0]],
+        };
+        assert_eq!(mesh.bounds(), None);
     }
 }
