@@ -22,6 +22,8 @@ pub enum MeshError {
     InvalidSize,
     #[error("face {face} has fewer than three vertices")]
     DegenerateFace { face: usize },
+    #[error("face {face} references vertex {vertex} more than once")]
+    RepeatedVertex { face: usize, vertex: u32 },
     #[error("face {face} references missing vertex {vertex}")]
     InvalidIndex { face: usize, vertex: u32 },
     #[error("mesh contains a non-finite vertex coordinate")]
@@ -250,9 +252,21 @@ impl Mesh {
             if face.len() < 3 {
                 return Err(MeshError::DegenerateFace { face: face_index });
             }
-            for &vertex in face {
-                if vertex as usize >= self.vertices.len() {
+            for (index, &vertex) in face.iter().enumerate() {
+                let vertex_index = usize::try_from(vertex).map_err(|_| {
+                    MeshError::InvalidIndex {
+                        face: face_index,
+                        vertex,
+                    }
+                })?;
+                if vertex_index >= self.vertices.len() {
                     return Err(MeshError::InvalidIndex {
+                        face: face_index,
+                        vertex,
+                    });
+                }
+                if face[..index].contains(&vertex) {
+                    return Err(MeshError::RepeatedVertex {
                         face: face_index,
                         vertex,
                     });
@@ -509,6 +523,18 @@ mod tests {
             Err(MeshError::NonFiniteInput)
         );
         assert_eq!(mesh, before);
+    }
+
+    #[test]
+    fn repeated_face_vertices_are_rejected() {
+        let result = Mesh::new(
+            vec![Vec3::ZERO, Vec3::X, Vec3::Y],
+            vec![vec![0, 1, 0]],
+        );
+        assert_eq!(
+            result.unwrap_err(),
+            MeshError::RepeatedVertex { face: 0, vertex: 0 }
+        );
     }
 
 }
