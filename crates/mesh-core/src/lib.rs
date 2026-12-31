@@ -94,11 +94,7 @@ impl Transform {
 
     /// Compose a column-major model matrix in scale-rotate-translate order.
     pub fn matrix(&self) -> Mat4 {
-        Mat4::from_scale_rotation_translation(
-            self.scale,
-            self.rotation.normalize(),
-            self.position,
-        )
+        Mat4::from_scale_rotation_translation(self.scale, self.rotation.normalize(), self.position)
     }
 }
 
@@ -240,7 +236,9 @@ mod tests {
     fn object_transform_moves_rotates_and_scales() {
         let mut transform = Transform::default();
         transform.move_by(Vec3::X).unwrap();
-        transform.rotate_world(Vec3::Z, std::f32::consts::FRAC_PI_2).unwrap();
+        transform
+            .rotate_world(Vec3::Z, std::f32::consts::FRAC_PI_2)
+            .unwrap();
         transform.scale_by(Vec3::splat(2.0)).unwrap();
 
         let point = transform.matrix().transform_point3(Vec3::X);
