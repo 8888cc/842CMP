@@ -104,16 +104,24 @@ fn append_primitive(
     match mode {
         gltf::mesh::Mode::Triangles => {
             if indices.len() % 3 != 0 { return Err(AssetIoError::Gltf("TRIANGLES index count is not divisible by three".into())); }
-            for tri in indices.chunks_exact(3) { faces.push(tri.to_vec()); }
+            for tri in indices.chunks_exact(3) {
+                if tri[0] != tri[1] && tri[1] != tri[2] && tri[0] != tri[2] {
+                    faces.push(tri.to_vec());
+                }
+            }
         }
         gltf::mesh::Mode::TriangleStrip => {
             for i in 0..indices.len().saturating_sub(2) {
                 let (a,b) = if i % 2 == 0 { (indices[i],indices[i+1]) } else { (indices[i+1],indices[i]) };
-                faces.push(vec![a,b,indices[i+2]]);
+                let c = indices[i+2];
+                if a != b && b != c && a != c { faces.push(vec![a,b,c]); }
             }
         }
         gltf::mesh::Mode::TriangleFan => {
-            for i in 1..indices.len().saturating_sub(1) { faces.push(vec![indices[0],indices[i],indices[i+1]]); }
+            for i in 1..indices.len().saturating_sub(1) {
+                let (a,b,c) = (indices[0],indices[i],indices[i+1]);
+                if a != b && b != c && a != c { faces.push(vec![a,b,c]); }
+            }
         }
         _ => unreachable!(),
     }
@@ -153,7 +161,11 @@ pub fn export_glb<W: Write>(scene: &Scene, mut output: W) -> Result<(), AssetIoE
         let mut max = [f32::NEG_INFINITY;3];
         for v in &positions {
             let a=v.to_array();
-            for axis in 0..3 { min[axis]=min[axis].min(a[axis]); max[axis]=max[axis].max(a[axis]); binary.extend_from_slice(&a[axis].to_le_bytes()); }
+            for (axis, value) in a.into_iter().enumerate() {
+                min[axis] = min[axis].min(value);
+                max[axis] = max[axis].max(value);
+                binary.extend_from_slice(&value.to_le_bytes());
+            }
         }
         let pos_view=views.len();
         views.push(json!({"buffer":0,"byteOffset":pos_offset,"byteLength":binary.len()-pos_offset,"target":34962}));
