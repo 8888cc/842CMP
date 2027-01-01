@@ -11,8 +11,10 @@ use atefortussi_scene_core::{Scene, SceneError};
 use glam::Vec3;
 use thiserror::Error;
 
+mod dff;
 mod fbx;
 mod glb;
+pub use dff::import_dff;
 pub use fbx::import_fbx;
 pub use glb::{export_glb, import_gltf};
 
@@ -51,7 +53,10 @@ impl AssetFormat {
     }
 
     pub fn can_import(self) -> bool {
-        matches!(self, Self::Obj | Self::Gltf | Self::Glb | Self::Fbx)
+        matches!(
+            self,
+            Self::Obj | Self::Gltf | Self::Glb | Self::Fbx | Self::Dff
+        )
     }
 
     pub fn can_export(self) -> bool {
@@ -75,6 +80,8 @@ pub enum AssetIoError {
     Gltf(String),
     #[error("FBX error: {0}")]
     Fbx(String),
+    #[error("DFF error: {0}")]
+    Dff(String),
     #[error("export exceeds the configured asset size limit")]
     OutputTooLarge,
     #[error(transparent)]
@@ -307,6 +314,8 @@ mod tests {
         assert_eq!(AssetFormat::from_extension("dff"), Some(AssetFormat::Dff));
         assert_eq!(AssetFormat::from_extension("unknown"), None);
         assert!(AssetFormat::Fbx.can_import());
+        assert!(AssetFormat::Dff.can_import());
+        assert!(!AssetFormat::Dff.can_export());
         assert!(AssetFormat::Gltf.can_import());
         assert!(AssetFormat::Glb.can_import());
         assert!(AssetFormat::Glb.can_export());
