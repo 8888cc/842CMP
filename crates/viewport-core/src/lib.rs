@@ -102,8 +102,9 @@ pub fn closest_axis_parameter(
 }
 
 /// The editor's active transform tool. Rendering code can map these to icons.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum GizmoMode {
+    #[default]
     Select,
     Move,
     Rotate,
@@ -117,11 +118,6 @@ pub struct SelectionState {
     mode: GizmoMode,
 }
 
-impl Default for GizmoMode {
-    fn default() -> Self {
-        Self::Select
-    }
-}
 
 impl SelectionState {
     pub fn active_object(self) -> Option<u64> {
