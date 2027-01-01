@@ -27,12 +27,12 @@ pub fn import_gltf(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asse
     let parsed =
         gltf::Gltf::from_slice(input).map_err(|error| AssetIoError::Gltf(error.to_string()))?;
     for buffer in parsed.document.buffers() {
-        if let gltf::buffer::Source::Uri(uri) = buffer.source() {
-            if !uri.starts_with("data:") {
-                return Err(AssetIoError::Gltf(
-                    "external buffer URIs are not supported by in-memory import".into(),
-                ));
-            }
+        if let gltf::buffer::Source::Uri(uri) = buffer.source()
+            && !uri.starts_with("data:")
+        {
+            return Err(AssetIoError::Gltf(
+                "external buffer URIs are not supported by in-memory import".into(),
+            ));
         }
         if buffer.length() > super::MAX_INPUT_BYTES {
             return Err(AssetIoError::InputTooLarge);
@@ -209,7 +209,7 @@ impl<'a> ImportBuild<'a> {
                         "TRIANGLES index count is not divisible by three".into(),
                     ));
                 }
-                for triangle in indices.chunks_exact(3) {
+                for triangle in indices.chunks(3) {
                     if triangle[0] != triangle[1]
                         && triangle[1] != triangle[2]
                         && triangle[0] != triangle[2]

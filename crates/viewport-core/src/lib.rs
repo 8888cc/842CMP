@@ -163,10 +163,10 @@ impl AxisMoveDrag {
         pointer_ray: Ray,
         snap_increment: Option<f32>,
     ) -> Result<Self, InteractionError> {
-        if let Some(increment) = snap_increment {
-            if !increment.is_finite() || increment <= 0.0 {
-                return Err(InteractionError::InvalidSnapIncrement);
-            }
+        if let Some(increment) = snap_increment
+            && (!increment.is_finite() || increment <= 0.0)
+        {
+            return Err(InteractionError::InvalidSnapIncrement);
         }
         let direction = axis_vector(axis);
         let start_parameter = closest_axis_parameter(pointer_ray, axis_origin, direction)?;

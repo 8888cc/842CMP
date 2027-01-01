@@ -9,7 +9,7 @@ The repository contains four renderer-independent crates:
 - **mesh-core** — validated polygon meshes, cube primitives, bounds, transforms, snapping, triangulation, and geometry regression tests.
 - **viewport-core** — normalized pointer rays, stable ray-to-axis projection, active-tool state, and transactional axis-constrained move, rotate, and scale gestures.
 - **scene-core** — stable object IDs, validated object creation, duplication, rename/removal, multi-selection, shared mesh ownership, and bounded undo/redo snapshots.
-- **asset-io** — bounded OBJ import/export plus embedded-buffer glTF import and GLB export. FBX, DFF, PLY, and STL are recognized but not yet implemented.
+- **asset-io** — bounded OBJ and FBX geometry import, embedded-buffer glTF import, and OBJ/GLB export. FBX node transforms are baked into geometry; materials, UVs, normals, skinning, blend shapes, and animation are not yet transferred. DFF, PLY, and STL are recognized but not yet implemented.
 
 The scene and interaction crates deliberately have no graphics or UI dependency. They provide deterministic foundations for a future touch-first renderer. Rendering, editor UI, scene serialization, and Android integration are not implemented yet. This repository is not an installable APK.
 
@@ -33,7 +33,7 @@ The scene and interaction crates deliberately have no graphics or UI dependency.
 
 ## Build and verify the Rust workspace
 
-Requires Rust 1.85 or newer.
+Requires Rust 1.88 or newer.
 
 ```sh
 cargo fmt --all -- --check
