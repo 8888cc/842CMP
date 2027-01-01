@@ -110,11 +110,7 @@ impl<'a> ImportBuild<'a> {
         }
     }
 
-    fn visit_node(
-        &mut self,
-        root: gltf::Node<'_>,
-        parent: Mat4,
-    ) -> Result<(), AssetIoError> {
+    fn visit_node(&mut self, root: gltf::Node<'_>, parent: Mat4) -> Result<(), AssetIoError> {
         let mut stack = vec![(root, parent, 0usize)];
         while let Some((node, parent_transform, depth)) = stack.pop() {
             self.node_count = self
@@ -127,9 +123,7 @@ impl<'a> ImportBuild<'a> {
 
             let world = parent_transform * Mat4::from_cols_array_2d(&node.transform().matrix());
             if !world.is_finite() {
-                return Err(AssetIoError::Gltf(
-                    "node transform is non-finite".into(),
-                ));
+                return Err(AssetIoError::Gltf("node transform is non-finite".into()));
             }
 
             if let Some(mesh) = node.mesh() {
@@ -168,8 +162,9 @@ impl<'a> ImportBuild<'a> {
         let reader =
             primitive.reader(|buffer| self.buffers.get(buffer.index()).map(|data| &data[..]));
         let Some(positions) = reader.read_positions() else {
-            self.warnings
-                .push(format!("Skipped primitive without POSITION data in '{name}'."));
+            self.warnings.push(format!(
+                "Skipped primitive without POSITION data in '{name}'."
+            ));
             return Ok(());
         };
         let source_positions = positions.collect::<Vec<_>>();
@@ -250,8 +245,9 @@ impl<'a> ImportBuild<'a> {
         }
 
         if faces.is_empty() {
-            self.warnings
-                .push(format!("Skipped primitive without complete triangles in '{name}'."));
+            self.warnings.push(format!(
+                "Skipped primitive without complete triangles in '{name}'."
+            ));
             return Ok(());
         }
         self.triangle_count = self
@@ -457,18 +453,12 @@ mod tests {
         let id = source
             .add_object(
                 "Triangle",
-                Mesh::new(
-                    vec![Vec3::ZERO, Vec3::X, Vec3::Y],
-                    vec![vec![0, 1, 2]],
-                )
-                .unwrap(),
+                Mesh::new(vec![Vec3::ZERO, Vec3::X, Vec3::Y], vec![vec![0, 1, 2]]).unwrap(),
                 Transform::default(),
             )
             .unwrap();
         let mut transform = source.object(id).unwrap().transform();
-        transform
-            .move_along_axis(TransformAxis::Z, 4.0)
-            .unwrap();
+        transform.move_along_axis(TransformAxis::Z, 4.0).unwrap();
         source.set_transform(id, transform).unwrap();
 
         let mut bytes = Vec::new();
