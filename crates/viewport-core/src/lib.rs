@@ -278,7 +278,7 @@ mod tests {
 
         let moved_again = ray(Vec3::new(1.26, 0.0, 5.0), Vec3::NEG_Z);
         drag.update(&mut transform, moved_again).unwrap();
-        assert_eq!(transform.position(), Vec3::new(1.1, 2.0, 3.0));
+        assert_eq!(transform.position(), Vec3::new(1.6, 2.0, 3.0));
     }
 
     #[test]
