@@ -303,6 +303,10 @@ mod tests {
         assert_eq!(AssetFormat::from_extension("dff"), Some(AssetFormat::Dff));
         assert_eq!(AssetFormat::from_extension("unknown"), None);
         assert!(!AssetFormat::Fbx.can_import());
+        assert!(AssetFormat::Gltf.can_import());
+        assert!(AssetFormat::Glb.can_import());
+        assert!(AssetFormat::Glb.can_export());
+        assert!(!AssetFormat::Gltf.can_export());
     }
 
     #[test]
