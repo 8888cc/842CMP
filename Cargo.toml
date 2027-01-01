@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/mesh-core", "crates/viewport-core", "crates/scene-core"]
+members = ["crates/mesh-core", "crates/viewport-core", "crates/scene-core", "crates/asset-io"]
 
 [workspace.package]
 edition = "2024"
