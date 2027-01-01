@@ -314,8 +314,24 @@ mod tests {
         let input = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 5 5\no First\nf 1 2 3\no Second\nf 2 3 4\n";
         let mut scene = Scene::default();
         let report = import_obj(&mut scene, input).unwrap();
-        assert_eq!(scene.object(report.object_ids[0]).unwrap().mesh().vertices.len(), 3);
-        assert_eq!(scene.object(report.object_ids[1]).unwrap().mesh().vertices.len(), 3);
+        assert_eq!(
+            scene
+                .object(report.object_ids[0])
+                .unwrap()
+                .mesh()
+                .vertices
+                .len(),
+            3
+        );
+        assert_eq!(
+            scene
+                .object(report.object_ids[1])
+                .unwrap()
+                .mesh()
+                .vertices
+                .len(),
+            3
+        );
     }
 
     #[test]
