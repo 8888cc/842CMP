@@ -28,7 +28,11 @@ pub enum AssetFormat {
 
 impl AssetFormat {
     pub fn from_extension(extension: &str) -> Option<Self> {
-        match extension.trim_start_matches('.').to_ascii_lowercase().as_str() {
+        match extension
+            .trim_start_matches('.')
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "obj" => Some(Self::Obj),
             "gltf" => Some(Self::Gltf),
             "glb" => Some(Self::Glb),
@@ -128,18 +132,27 @@ pub fn import_obj(scene: &mut Scene, input: &str) -> Result<ImportReport, AssetI
                 let mut face = Vec::with_capacity(tokens.len());
                 for token in tokens {
                     let vertex_token = token.split('/').next().unwrap_or("");
-                    let raw_index = vertex_token.parse::<i64>()
+                    let raw_index = vertex_token
+                        .parse::<i64>()
                         .map_err(|_| obj_error(line_number, "invalid face vertex index"))?;
                     if raw_index == 0 {
-                        return Err(obj_error(line_number, "OBJ indices are one-based; zero is invalid"));
+                        return Err(obj_error(
+                            line_number,
+                            "OBJ indices are one-based; zero is invalid",
+                        ));
                     }
                     let resolved = if raw_index > 0 {
                         raw_index - 1
                     } else {
                         i64::try_from(vertices.len()).unwrap_or(i64::MAX) + raw_index
                     };
-                    if resolved < 0 || usize::try_from(resolved).map_or(true, |i| i >= vertices.len()) {
-                        return Err(obj_error(line_number, "face references a vertex that has not been defined"));
+                    if resolved < 0
+                        || usize::try_from(resolved).map_or(true, |i| i >= vertices.len())
+                    {
+                        return Err(obj_error(
+                            line_number,
+                            "face references a vertex that has not been defined",
+                        ));
                     }
                     face.push(u32::try_from(resolved).map_err(|_| AssetIoError::GeometryLimit)?);
                 }
@@ -232,7 +245,10 @@ pub fn export_obj<W: Write>(scene: &Scene, mut output: W) -> Result<(), AssetIoE
             writeln!(output)?;
         }
         vertex_offset = vertex_offset
-            .checked_add(u64::try_from(object.mesh().vertices.len()).map_err(|_| AssetIoError::GeometryLimit)?)
+            .checked_add(
+                u64::try_from(object.mesh().vertices.len())
+                    .map_err(|_| AssetIoError::GeometryLimit)?,
+            )
             .ok_or(AssetIoError::GeometryLimit)?;
     }
     Ok(())
@@ -291,7 +307,9 @@ mod tests {
     fn export_import_round_trip_preserves_world_geometry() {
         let mut source = Scene::default();
         let mesh = Mesh::cube(2.0).unwrap();
-        let id = source.add_object("Cube", mesh, Transform::default()).unwrap();
+        let id = source
+            .add_object("Cube", mesh, Transform::default())
+            .unwrap();
         let mut transform = source.object(id).unwrap().transform();
         transform.set_position(Vec3::new(3.0, 2.0, 1.0)).unwrap();
         source.set_transform(id, transform).unwrap();
@@ -308,7 +326,9 @@ mod tests {
     fn export_offsets_indices_between_objects() {
         let mut scene = Scene::default();
         for name in ["A", "B"] {
-            scene.add_object(name, Mesh::cube(1.0).unwrap(), Transform::default()).unwrap();
+            scene
+                .add_object(name, Mesh::cube(1.0).unwrap(), Transform::default())
+                .unwrap();
         }
         let mut output = Vec::new();
         export_obj(&scene, &mut output).unwrap();
