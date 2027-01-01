@@ -53,11 +53,11 @@ impl AssetFormat {
     }
 
     pub fn can_export(self) -> bool {
-        matches!(self, Self::Obj)
+        matches!(self, Self::Obj | Self::Glb)
     }
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug, Error)
 pub enum AssetIoError {
     #[error("unsupported or not-yet-implemented format: {0:?}")]
     UnsupportedFormat(AssetFormat),
