@@ -23,6 +23,7 @@ const MAX_DEPTH: usize = 32;
 const MAX_CHUNKS: usize = 200_000;
 const MAX_VERTICES: usize = 2_000_000;
 const MAX_TRIANGLES: usize = 2_000_000;
+const MAX_MORPH_TARGETS: usize = 64;
 
 #[derive(Clone, Copy)]
 struct Chunk<'a> {
@@ -172,6 +173,14 @@ fn parse_geometry(
     if vertex_count == 0 || triangle_count == 0 || morph_count == 0 {
         return Err(dff_error(
             "geometry has no vertices, triangles, or morph targets",
+        ));
+    }
+    if morph_count > MAX_MORPH_TARGETS {
+        return Err(dff_error("morph target count exceeds safety limit"));
+    }
+    if flags & 0x0100 != 0 {
+        return Err(dff_error(
+            "native-platform geometry is not supported by this importer",
         ));
     }
     parser.vertices = parser.vertices.checked_add(vertex_count).ok_or_else(|| dff_error("vertex count overflow"))?;
