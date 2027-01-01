@@ -44,7 +44,10 @@ impl Ray {
         if !length.is_finite() || length == 0.0 {
             return Err(InteractionError::ZeroRayDirection);
         }
-        Ok(Self {\n            origin,\n            direction: scaled / length,\n        })
+        Ok(Self {
+            origin,
+            direction: scaled / length,
+        })
     }
 
     pub fn origin(self) -> Vec3 {
@@ -186,7 +189,8 @@ impl AxisMoveDrag {
         transform: &mut Transform,
         pointer_ray: Ray,
     ) -> Result<f32, InteractionError> {
-        let parameter =\n            closest_axis_parameter(pointer_ray, self.axis_origin, axis_vector(self.axis))?;
+        let parameter =
+            closest_axis_parameter(pointer_ray, self.axis_origin, axis_vector(self.axis))?;
         let mut delta = parameter - self.start_parameter;
         if let Some(increment) = self.snap_increment {
             delta = (delta / increment).round() * increment;
@@ -226,8 +230,14 @@ mod tests {
     fn ray_normalizes_direction_and_rejects_invalid_inputs() {
         let value = ray(Vec3::ZERO, Vec3::new(0.0, 0.0, -4.0));
         assert_eq!(value.direction(), Vec3::NEG_Z);
-        assert_eq!(\n            Ray::new(Vec3::ZERO, Vec3::ZERO),\n            Err(InteractionError::ZeroRayDirection)\n        );
-        assert_eq!(\n            Ray::new(Vec3::NAN, Vec3::X),\n            Err(InteractionError::NonFiniteRay)\n        );
+        assert_eq!(
+            Ray::new(Vec3::ZERO, Vec3::ZERO),
+            Err(InteractionError::ZeroRayDirection)
+        );
+        assert_eq!(
+            Ray::new(Vec3::NAN, Vec3::X),
+            Err(InteractionError::NonFiniteRay)
+        );
     }
 
     #[test]
@@ -245,8 +255,14 @@ mod tests {
     #[test]
     fn closest_axis_parameter_rejects_parallel_and_zero_axes() {
         let value = ray(Vec3::ZERO, Vec3::X);
-        assert_eq!(\n            closest_axis_parameter(value, Vec3::ZERO, Vec3::X),\n            Err(InteractionError::ParallelRay)\n        );
-        assert_eq!(\n            closest_axis_parameter(value, Vec3::ZERO, Vec3::ZERO),\n            Err(InteractionError::InvalidAxis)\n        );
+        assert_eq!(
+            closest_axis_parameter(value, Vec3::ZERO, Vec3::X),
+            Err(InteractionError::ParallelRay)
+        );
+        assert_eq!(
+            closest_axis_parameter(value, Vec3::ZERO, Vec3::ZERO),
+            Err(InteractionError::InvalidAxis)
+        );
     }
 
     #[test]
@@ -254,7 +270,8 @@ mod tests {
         let mut transform = Transform::default();
         transform.set_position(Vec3::new(0.1, 2.0, 3.0)).unwrap();
         let start = ray(Vec3::new(0.0, 0.0, 5.0), Vec3::NEG_Z);
-        let drag =\n            AxisMoveDrag::begin(transform, TransformAxis::X, Vec3::ZERO, start, Some(0.5)).unwrap();
+        let drag =
+            AxisMoveDrag::begin(transform, TransformAxis::X, Vec3::ZERO, start, Some(0.5)).unwrap();
         let moved = ray(Vec3::new(1.24, 0.0, 5.0), Vec3::NEG_Z);
         assert!((drag.update(&mut transform, moved).unwrap() - 1.0).abs() < 1.0e-5);
         assert_eq!(transform.position(), Vec3::new(1.1, 2.0, 3.0));
