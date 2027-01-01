@@ -43,12 +43,8 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
     limits.max_face_vertices = 100_000;
     limits.max_triangulation_work = 4_000_000;
 
-    let imported = fbx_rs::load_with_limits(
-        input,
-        &fbx_rs::LoadOptions::default(),
-        &limits,
-    )
-    .map_err(|error| AssetIoError::Fbx(error.to_string()))?;
+    let imported = fbx_rs::load_with_limits(input, &fbx_rs::LoadOptions::default(), &limits)
+        .map_err(|error| AssetIoError::Fbx(error.to_string()))?;
 
     let mut pending = Vec::<(String, Mesh)>::new();
     let mut warnings = imported.warnings().to_vec();
@@ -69,10 +65,7 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
         let source_triangles = source_mesh.triangles();
 
         if source_positions.is_empty() || source_triangles.is_empty() {
-            warnings.push(format!(
-                "Skipped empty FBX mesh '{}'.",
-                source_mesh.name()
-            ));
+            warnings.push(format!("Skipped empty FBX mesh '{}'.", source_mesh.name()));
             continue;
         }
         if source_triangles.len() % 3 != 0 || corner_positions.is_empty() {
@@ -113,13 +106,11 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
         for triangle in source_triangles.chunks_exact(3) {
             let mut face = Vec::with_capacity(3);
             for &corner in triangle {
-                let corner_index = usize::try_from(corner)
-                    .map_err(|_| AssetIoError::GeometryLimit)?;
-                let position_index = *corner_positions
-                    .get(corner_index)
-                    .ok_or_else(|| {
-                        AssetIoError::Fbx("triangle references a missing polygon corner".into())
-                    })?;
+                let corner_index =
+                    usize::try_from(corner).map_err(|_| AssetIoError::GeometryLimit)?;
+                let position_index = *corner_positions.get(corner_index).ok_or_else(|| {
+                    AssetIoError::Fbx("triangle references a missing polygon corner".into())
+                })?;
                 let position_index_usize = usize::try_from(position_index)
                     .map_err(|_| AssetIoError::GeometryLimit)?;
                 if position_index_usize >= vertices.len() {
@@ -241,11 +232,7 @@ Connections: {
     fn rejects_invalid_fbx_without_mutating_scene() {
         let mut scene = Scene::default();
         let original_id = scene
-            .add_object(
-                "Existing",
-                Mesh::cube(1.0).unwrap(),
-                Transform::default(),
-            )
+            .add_object("Existing", Mesh::cube(1.0).unwrap(), Transform::default())
             .unwrap();
         let before = scene.clone();
 
