@@ -53,7 +53,10 @@ impl AssetFormat {
     }
 
     pub fn can_import(self) -> bool {
-        matches!(self, Self::Obj | Self::Gltf | Self::Glb | Self::Fbx | Self::Dff)
+        matches!(
+            self,
+            Self::Obj | Self::Gltf | Self::Glb | Self::Fbx | Self::Dff
+        )
     }
 
     pub fn can_export(self) -> bool {
