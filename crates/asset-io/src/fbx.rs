@@ -102,15 +102,10 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
                 ));
             }
             let vertex = Vec3::new(
-                world_position[0] as f32,
-                world_position[1] as f32,
-                world_position[2] as f32,
+                to_editor_coordinate(world_position[0])?,
+                to_editor_coordinate(world_position[1])?,
+                to_editor_coordinate(world_position[2])?,
             );
-            if !vertex.is_finite() {
-                return Err(AssetIoError::Fbx(
-                    "FBX vertex exceeds the editor's coordinate range".into(),
-                ));
-            }
             vertices.push(vertex);
         }
 
@@ -118,12 +113,16 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
         for triangle in source_triangles.chunks_exact(3) {
             let mut face = Vec::with_capacity(3);
             for &corner in triangle {
+                let corner_index = usize::try_from(corner)
+                    .map_err(|_| AssetIoError::GeometryLimit)?;
                 let position_index = *corner_positions
-                    .get(corner as usize)
+                    .get(corner_index)
                     .ok_or_else(|| {
                         AssetIoError::Fbx("triangle references a missing polygon corner".into())
                     })?;
-                if position_index as usize >= vertices.len() {
+                let position_index_usize = usize::try_from(position_index)
+                    .map_err(|_| AssetIoError::GeometryLimit)?;
+                if position_index_usize >= vertices.len() {
                     return Err(AssetIoError::Fbx(
                         "polygon corner references a missing control point".into(),
                     ));
@@ -187,6 +186,22 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
         object_ids,
         warnings,
     })
+}
+
+fn to_editor_coordinate(value: f64) -> Result<f32, AssetIoError> {
+    if !value.is_finite() || value.abs() > f64::from(f32::MAX) {
+        return Err(AssetIoError::Fbx(
+            "FBX vertex exceeds the editor's coordinate range".into(),
+        ));
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let converted = value as f32;
+    if !converted.is_finite() {
+        return Err(AssetIoError::Fbx(
+            "FBX vertex exceeds the editor's coordinate range".into(),
+        ));
+    }
+    Ok(converted)
 }
 
 #[cfg(test)]
