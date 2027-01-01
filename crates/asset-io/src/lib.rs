@@ -57,7 +57,7 @@ impl AssetFormat {
     }
 }
 
-#[derive(Debug, Error)
+#[derive(Debug, Error)]
 pub enum AssetIoError {
     #[error("unsupported or not-yet-implemented format: {0:?}")]
     UnsupportedFormat(AssetFormat),
