@@ -3,14 +3,12 @@
 //! External buffer paths are rejected for safe Android in-memory operation.
 //! Geometry is flattened; materials, skins, animation and textures are not retained.
 
-use std::io::Write;
-
+use super::{AssetIoError, ImportReport};
 use atefortussi_mesh_core::{Mesh, Transform};
 use atefortussi_scene_core::Scene;
 use glam::{Mat4, Vec3};
 use serde_json::{Value, json};
-
-use super::{AssetIoError, ImportReport};
+use std::io::Write;
 
 const GLB_MAGIC: u32 = 0x4654_6C67;
 const JSON_CHUNK: u32 = 0x4E4F_534A;
