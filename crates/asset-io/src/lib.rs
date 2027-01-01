@@ -5,7 +5,7 @@
 
 use std::io::{self, Write};
 
-use atefortussi_mesh_core::{Mesh, Transform};
+use atefortussi_mesh_core::{Mesh, Transform, TransformError};
 use atefortussi_scene_core::{Scene, SceneError};
 use glam::Vec3;
 use thiserror::Error;
