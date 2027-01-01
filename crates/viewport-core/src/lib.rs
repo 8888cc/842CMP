@@ -12,7 +12,7 @@ pub struct Ray {
     direction: Vec3,
 }
 
-#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum InteractionError {
     #[error("ray origin and direction must be finite")]
     NonFiniteRay,
