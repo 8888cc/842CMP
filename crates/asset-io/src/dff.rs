@@ -183,8 +183,14 @@ fn parse_geometry(
             "native-platform geometry is not supported by this importer",
         ));
     }
-    parser.vertices = parser.vertices.checked_add(vertex_count).ok_or_else(|| dff_error("vertex count overflow"))?;
-    parser.triangles = parser.triangles.checked_add(triangle_count).ok_or_else(|| dff_error("triangle count overflow"))?;
+    parser.vertices = parser
+        .vertices
+        .checked_add(vertex_count)
+        .ok_or_else(|| dff_error("vertex count overflow"))?;
+    parser.triangles = parser
+        .triangles
+        .checked_add(triangle_count)
+        .ok_or_else(|| dff_error("triangle count overflow"))?;
     if parser.vertices > MAX_VERTICES || parser.triangles > MAX_TRIANGLES {
         return Err(dff_error("geometry exceeds configured limits"));
     }
