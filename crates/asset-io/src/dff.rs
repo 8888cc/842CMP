@@ -28,6 +28,7 @@ const MAX_TRIANGLES: usize = 2_000_000;
 struct Chunk<'a> {
     kind: u32,
     payload: &'a [u8],
+    library_id: u32,
 }
 
 struct Parser {
@@ -95,7 +96,7 @@ fn parse_chunks<'a>(
         if parser.chunks > MAX_CHUNKS {
             return Err(dff_error("too many chunks"));
         }
-        chunks.push(Chunk { kind, payload: &bytes[header_end..payload_end] });
+        chunks.push(Chunk { kind, payload: &bytes[header_end..payload_end], library_id: read_u32(bytes, offset + 8)? });
         offset = payload_end;
     }
     Ok(chunks)
@@ -113,7 +114,7 @@ fn collect_geometries(
             let children = parse_chunks(chunk.payload, parser, depth + 1)?;
             let structure = children.iter().find(|child| child.kind == CHUNK_STRUCT)
                 .ok_or_else(|| dff_error("geometry is missing its struct chunk"))?;
-            pending.push(parse_geometry(structure.payload, parser)?);
+            pending.push(parse_geometry(structure.payload, structure.library_id, parser)?);
         } else if matches!(
             chunk.kind,
             CHUNK_CLUMP | CHUNK_FRAME_LIST | CHUNK_GEOMETRY_LIST | CHUNK_ATOMIC
@@ -126,9 +127,10 @@ fn collect_geometries(
     Ok(())
 }
 
-fn parse_geometry(bytes: &[u8], parser: &mut Parser) -> Result<Mesh, AssetIoError> {
+fn parse_geometry(bytes: &[u8], library_id: u32, parser: &mut Parser) -> Result<Mesh, AssetIoError> {
     let mut cursor = Cursor::new(bytes);
-    let flags = cursor.u32()?;
+    let flags = cursor.u16()?;
+    let uv_sets = usize::from(cursor.u16()?);
     let triangle_count = usize::try_from(cursor.u32()?).map_err(|_| dff_error("triangle count overflow"))?;
     let vertex_count = usize::try_from(cursor.u32()?).map_err(|_| dff_error("vertex count overflow"))?;
     let morph_count = usize::try_from(cursor.u32()?).map_err(|_| dff_error("morph target count overflow"))?;
@@ -142,10 +144,13 @@ fn parse_geometry(bytes: &[u8], parser: &mut Parser) -> Result<Mesh, AssetIoErro
         return Err(dff_error("geometry exceeds configured limits"));
     }
 
+    if decode_version(library_id) < 0x34001 {
+        cursor.skip(12)?; // Legacy geometry bounding sphere.
+    }
     if flags & 0x08 != 0 {
         cursor.skip(vertex_count.checked_mul(4).ok_or_else(|| dff_error("prelight size overflow"))?)?;
     }
-    let uv_sets = if flags & 0x80 != 0 { 2 } else if flags & 0x04 != 0 { 1 } else { 0 };
+    if uv_sets > 8 { return Err(dff_error("UV set count exceeds supported limits")); }
     let uv_bytes = vertex_count.checked_mul(uv_sets).and_then(|n| n.checked_mul(8))
         .ok_or_else(|| dff_error("UV size overflow"))?;
     cursor.skip(uv_bytes)?;
@@ -219,10 +224,20 @@ impl<'a> Cursor<'a> {
         self.take(count).map(|_| ())
     }
 
+    fn u16(&mut self) -> Result<u16, AssetIoError> {
+        let bytes = self.take(2)?;
+        Ok(u16::from_le_bytes(bytes.try_into().map_err(|_| dff_error("truncated integer"))?))
+    }
+
     fn u32(&mut self) -> Result<u32, AssetIoError> {
         let bytes = self.take(4)?;
         Ok(u32::from_le_bytes(bytes.try_into().map_err(|_| dff_error("truncated integer"))?))
     }
+}
+
+fn decode_version(library_id: u32) -> u32 {
+    if library_id & 0xffff_0000 == 0 { library_id >> 8 }
+    else { (((library_id >> 14) & 0x3ff00) + 0x30000) | ((library_id >> 16) & 0x3f) }
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, AssetIoError> {
@@ -250,7 +265,8 @@ mod tests {
 
     fn simple_dff() -> Vec<u8> {
         let mut geometry = Vec::new();
-        for value in [0u32, 1, 3, 1] { geometry.extend_from_slice(&value.to_le_bytes()); }
+        for value in [0u16, 0] { geometry.extend_from_slice(&value.to_le_bytes()); }
+        for value in [1u32, 3, 1] { geometry.extend_from_slice(&value.to_le_bytes()); }
         // RenderWare triangle fields: vertex2, vertex1, material, vertex3.
         for value in [1u16, 0, 0, 2] { geometry.extend_from_slice(&value.to_le_bytes()); }
         geometry.extend_from_slice(&[0; 16]); // Bounding sphere.
@@ -303,7 +319,8 @@ mod tests {
     #[test]
     fn rejects_empty_geometry_and_excessive_nesting() {
         let mut empty = Vec::new();
-        for value in [0u32, 0, 0, 1] { empty.extend_from_slice(&value.to_le_bytes()); }
+        for value in [0u16, 0] { empty.extend_from_slice(&value.to_le_bytes()); }
+        for value in [0u32, 0, 1] { empty.extend_from_slice(&value.to_le_bytes()); }
         let mut scene = Scene::default();
         assert!(import_dff(&mut scene, &chunk(CHUNK_GEOMETRY, &chunk(CHUNK_STRUCT, &empty))).is_err());
 
