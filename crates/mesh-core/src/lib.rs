@@ -191,7 +191,11 @@ impl Transform {
     }
 
     /// Move along one world-space principal axis.
-    pub fn move_along_axis(\n        &mut self,\n        axis: TransformAxis,\n        distance: f32,\n    ) -> Result<(), TransformError> {
+    pub fn move_along_axis(
+        &mut self,
+        axis: TransformAxis,
+        distance: f32,
+    ) -> Result<(), TransformError> {
         if !distance.is_finite() {
             return Err(TransformError::NonFiniteValue);
         }
@@ -262,7 +266,12 @@ impl Transform {
     }
 
     /// Rotate by the nearest multiple of a positive angular increment in radians.
-    pub fn rotate_world_snapped(\n        &mut self,\n        axis: Vec3,\n        radians: f32,\n        increment: f32,\n    ) -> Result<(), TransformError> {
+    pub fn rotate_world_snapped(
+        &mut self,
+        axis: Vec3,
+        radians: f32,
+        increment: f32,
+    ) -> Result<(), TransformError> {
         if !increment.is_finite() || increment <= 0.0 {
             return Err(TransformError::InvalidSnapIncrement);
         }
@@ -668,7 +677,9 @@ mod tests {
     #[test]
     fn local_move_follows_object_orientation() {
         let mut transform = Transform::default();
-        transform\n            .rotate_world(Vec3::Z, std::f32::consts::FRAC_PI_2)\n            .unwrap();
+        transform
+            .rotate_world(Vec3::Z, std::f32::consts::FRAC_PI_2)
+            .unwrap();
         transform.move_local(Vec3::X).unwrap();
         assert!((transform.position() - Vec3::Y).length() < 1.0e-5);
     }
@@ -694,18 +705,32 @@ mod tests {
     #[test]
     fn snapped_move_validates_increment_and_is_atomic() {
         let mut transform = Transform::default();
-        assert_eq!(\n            transform.move_by_snapped(Vec3::X, 0.0),\n            Err(TransformError::InvalidSnapIncrement)\n        );
+        assert_eq!(
+            transform.move_by_snapped(Vec3::X, 0.0),
+            Err(TransformError::InvalidSnapIncrement)
+        );
         assert_eq!(transform.position(), Vec3::ZERO);
-        transform\n            .move_by_snapped(Vec3::new(0.62, 1.24, -0.61), 0.5)\n            .unwrap();
+        transform
+            .move_by_snapped(Vec3::new(0.62, 1.24, -0.61), 0.5)
+            .unwrap();
         assert_eq!(transform.position(), Vec3::new(0.5, 1.0, -0.5));
     }
 
     #[test]
     fn axis_and_degree_operations_reject_non_finite_inputs() {
         let mut transform = Transform::default();
-        assert_eq!(\n            transform.move_along_axis(TransformAxis::X, f32::NAN),\n            Err(TransformError::NonFiniteValue)\n        );
-        assert_eq!(\n            transform.rotate_local_degrees(Vec3::Z, f32::INFINITY),\n            Err(TransformError::NonFiniteValue)\n        );
-        assert_eq!(\n            transform.scale_axis(TransformAxis::Y, f32::NAN),\n            Err(TransformError::NonFiniteValue)\n        );
+        assert_eq!(
+            transform.move_along_axis(TransformAxis::X, f32::NAN),
+            Err(TransformError::NonFiniteValue)
+        );
+        assert_eq!(
+            transform.rotate_local_degrees(Vec3::Z, f32::INFINITY),
+            Err(TransformError::NonFiniteValue)
+        );
+        assert_eq!(
+            transform.scale_axis(TransformAxis::Y, f32::NAN),
+            Err(TransformError::NonFiniteValue)
+        );
         assert_eq!(transform, Transform::default());
     }
 
