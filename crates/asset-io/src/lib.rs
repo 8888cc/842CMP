@@ -11,6 +11,9 @@ use atefortussi_scene_core::{Scene, SceneError};
 use glam::Vec3;
 use thiserror::Error;
 
+mod glb;
+pub use glb::{export_glb, import_gltf};
+
 const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 const MAX_VERTICES: usize = 2_000_000;
 const MAX_FACES: usize = 2_000_000;
@@ -46,11 +49,11 @@ impl AssetFormat {
     }
 
     pub fn can_import(self) -> bool {
-        matches!(self, Self::Obj)
+        matches!(self, Self::Obj | Self::Gltf | Self::Glb)
     }
 
     pub fn can_export(self) -> bool {
-        matches!(self, Self::Obj)
+        matches!(self, Self::Obj | Self::Glb)
     }
 }
 
@@ -66,6 +69,10 @@ pub enum AssetIoError {
     GeometryLimit,
     #[error("OBJ contains no polygonal geometry")]
     EmptyGeometry,
+    #[error("glTF error: {0}")]
+    Gltf(String),
+    #[error("export exceeds the configured asset size limit")]
+    OutputTooLarge,
     #[error(transparent)]
     Mesh(#[from] atefortussi_mesh_core::MeshError),
     #[error(transparent)]
@@ -296,6 +303,10 @@ mod tests {
         assert_eq!(AssetFormat::from_extension("dff"), Some(AssetFormat::Dff));
         assert_eq!(AssetFormat::from_extension("unknown"), None);
         assert!(!AssetFormat::Fbx.can_import());
+        assert!(AssetFormat::Gltf.can_import());
+        assert!(AssetFormat::Glb.can_import());
+        assert!(AssetFormat::Glb.can_export());
+        assert!(!AssetFormat::Gltf.can_export());
     }
 
     #[test]

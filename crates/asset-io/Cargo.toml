@@ -10,3 +10,5 @@ atefortussi-mesh-core = { path = "../mesh-core" }
 atefortussi-scene-core = { path = "../scene-core" }
 thiserror.workspace = true
 glam.workspace = true
+gltf = { version = "1.4.1", features = ["import", "utils", "names"] }
+serde_json = "1"
