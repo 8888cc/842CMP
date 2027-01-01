@@ -118,7 +118,6 @@ pub struct SelectionState {
     mode: GizmoMode,
 }
 
-
 impl SelectionState {
     pub fn active_object(self) -> Option<u64> {
         self.active_object
