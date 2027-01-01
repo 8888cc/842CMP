@@ -1,6 +1,8 @@
 //! Renderer-independent viewport interaction primitives.
 //! This crate contains pointer/ray math and drag state, not rendering or UI code.
 
+pub mod rotation_scale;
+
 use atefortussi_mesh_core::{Transform, TransformAxis, TransformError};
 use glam::Vec3;
 use thiserror::Error;
