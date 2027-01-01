@@ -315,11 +315,11 @@ mod tests {
             transform,
             TransformAxis::Y,
             Vec3::ZERO,
-            ray(Vec3::ZERO.with_x(0.0).with_y(0.0).with_z(5.0), Vec3::NEG_Z),
+            ray(Vec3::new(0.0, 0.0, 5.0), Vec3::NEG_Z),
             None,
         )
         .unwrap();
-        let pointer = ray(Vec3::new(0.0, -2.0, 5.0), Vec3::NEG_Z);
+        let pointer = ray(Vec3::new(0.0, -3.0, 5.0), Vec3::NEG_Z);
         assert!((drag.update(&mut transform, pointer).unwrap() + 2.0).abs() < 1.0e-5);
         assert_eq!(transform.scale().y, -2.0);
         drag.cancel(&mut transform);
