@@ -84,7 +84,7 @@ fn append_primitive(
         warnings.push(format!("Skipped non-triangle primitive in '{name}'."));
         return Ok(());
     }
-    let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(|data| data.as_ref()));
+    let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(|data| &data[..]));
     let Some(positions) = reader.read_positions() else {
         warnings.push(format!("Skipped primitive without POSITION data in '{name}'."));
         return Ok(());
