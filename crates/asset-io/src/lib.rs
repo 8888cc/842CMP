@@ -3,6 +3,7 @@
 //! The first adapter is Wavefront OBJ. Other formats are deliberately exposed
 //! as recognized-but-not-yet-supported instead of silently accepting files.
 
+use std::collections::HashMap;
 use std::io::{self, Write};
 
 use atefortussi_mesh_core::{Mesh, Transform, TransformError};
@@ -175,7 +176,25 @@ pub fn import_obj(scene: &mut Scene, input: &str) -> Result<ImportReport, AssetI
     // Validate every mesh before mutating the destination scene.
     let mut pending = Vec::with_capacity(groups.len());
     for (name, faces) in groups {
-        pending.push((name, Mesh::new(vertices.clone(), faces)?));
+        // Remap only referenced vertices per object. Cloning the entire global
+        // vertex table for every OBJ group can multiply memory use dramatically.
+        let mut remap = HashMap::<u32, u32>::new();
+        let mut local_vertices = Vec::new();
+        let mut local_faces = Vec::with_capacity(faces.len());
+        for face in faces {
+            let mut local_face = Vec::with_capacity(face.len());
+            for source_index in face {
+                let local_index = *remap.entry(source_index).or_insert_with(|| {
+                    let local_index = u32::try_from(local_vertices.len())
+                        .expect("local vertex count is bounded by the input vertex limit");
+                    local_vertices.push(vertices[source_index as usize]);
+                    local_index
+                });
+                local_face.push(local_index);
+            }
+            local_faces.push(local_face);
+        }
+        pending.push((name, Mesh::new(local_vertices, local_faces)?));
     }
 
     let mut staged_scene = scene.clone();
@@ -288,6 +307,15 @@ mod tests {
         let object = scene.object(report.object_ids[0]).unwrap();
         assert_eq!(object.name(), "Triangle");
         assert_eq!(object.mesh().faces, vec![vec![0, 1, 2]]);
+    }
+
+    #[test]
+    fn groups_only_copy_the_vertices_their_faces_use() {
+        let input = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 5 5\no First\nf 1 2 3\no Second\nf 2 3 4\n";
+        let mut scene = Scene::default();
+        let report = import_obj(&mut scene, input).unwrap();
+        assert_eq!(scene.object(report.object_ids[0]).unwrap().mesh().vertices.len(), 3);
+        assert_eq!(scene.object(report.object_ids[1]).unwrap().mesh().vertices.len(), 3);
     }
 
     #[test]
