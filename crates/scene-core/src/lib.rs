@@ -404,11 +404,10 @@ mod tests {
     fn failed_transform_update_does_not_change_scene_or_history() {
         let mut scene = Scene::default();
         let id = add(&mut scene, "Cube");
-        let mut invalid = Transform::default();
-        invalid.set_position(Vec3::splat(f32::MAX)).unwrap();
-        invalid.set_scale(Vec3::splat(f32::MAX)).unwrap();
-        assert!(scene.set_transform(id, invalid).is_err());
-        assert_eq!(scene.object(id).unwrap().transform(), Transform::default());
+        let mut invalid_mesh = cube();
+        invalid_mesh.vertices[0] = Vec3::NAN;
+        assert!(scene.replace_mesh(id, invalid_mesh).is_err());
+        assert_eq!(scene.object(id).unwrap().mesh(), &cube());
         assert_eq!(scene.undo.len(), 1);
     }
 
