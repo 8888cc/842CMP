@@ -4,11 +4,12 @@ A Rust-first, mobile-focused 3D modeling project. The goal is a familiar desktop
 
 ## Current status
 
-The repository contains three renderer-independent crates:
+The repository contains four renderer-independent crates:
 
 - **mesh-core** — validated polygon meshes, cube primitives, bounds, transforms, snapping, triangulation, and geometry regression tests.
 - **viewport-core** — normalized pointer rays, stable ray-to-axis projection, active-tool state, and transactional axis-constrained move, rotate, and scale gestures.
 - **scene-core** — stable object IDs, validated object creation, duplication, rename/removal, multi-selection, shared mesh ownership, and bounded undo/redo snapshots.
+- **asset-io** — bounded Wavefront OBJ geometry import/export, format detection, and explicit capability reporting. GLB/glTF, FBX, DFF, PLY, and STL are recognized but not yet implemented.
 
 The scene and interaction crates deliberately have no graphics or UI dependency. They provide deterministic foundations for a future touch-first renderer. Rendering, editor UI, scene serialization, and Android integration are not implemented yet. This repository is not an installable APK.
 
