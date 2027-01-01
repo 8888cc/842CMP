@@ -4,10 +4,10 @@
 //! snapshot. Pointer updates are therefore repeatable and failed updates are
 //! atomic. Angles and angular snap increments are expressed in radians.
 use atefortussi_mesh_core::{Transform, TransformAxis, TransformError};
-use glam::Vec3;
+use glam::{Quat, Vec3};
 use thiserror::Error;
 
-use crate::{closest_axis_parameter, InteractionError, Ray};
+use crate::{InteractionError, Ray, closest_axis_parameter};
 
 const MIN_PLANE_DENOMINATOR: f32 = 1.0e-6;
 const MIN_ROTATION_RADIUS_SQUARED: f32 = 1.0e-12;
@@ -101,11 +101,7 @@ impl AxisRotateDrag {
     }
 
     /// Apply the signed angle from the initial pointer vector.
-    pub fn update(
-        &self,
-        transform: &mut Transform,
-        pointer_ray: Ray,
-    ) -> Result<f32, GestureError> {
+    pub fn update(&self, transform: &mut Transform, pointer_ray: Ray) -> Result<f32, GestureError> {
         let axis = axis_vector(self.axis);
         let hit = ray_plane_hit(pointer_ray, self.pivot, axis)?;
         let vector = hit - self.pivot;
@@ -113,12 +109,15 @@ impl AxisRotateDrag {
             return Err(GestureError::RotationPointerAtPivot);
         }
         let current = vector.normalize();
-        let mut angle = axis.dot(self.start_vector.cross(current))
+        let mut angle = axis
+            .dot(self.start_vector.cross(current))
             .atan2(self.start_vector.dot(current));
         if let Some(increment) = self.snap_increment {
             angle = (angle / increment).round() * increment;
         }
         let mut next = self.start_transform;
+        let delta = Quat::from_axis_angle(axis, angle);
+        next.set_position(self.pivot + delta * (self.start_transform.position() - self.pivot))?;
         next.rotate_world(axis, angle)?;
         *transform = next;
         Ok(angle)
@@ -141,6 +140,7 @@ pub struct AxisScaleDrag {
     axis: TransformAxis,
     axis_origin: Vec3,
     start_parameter: f32,
+    world_axis: Vec3,
     snap_increment: Option<f32>,
 }
 
@@ -153,24 +153,20 @@ impl AxisScaleDrag {
         snap_increment: Option<f32>,
     ) -> Result<Self, GestureError> {
         validate_snap(snap_increment)?;
-        let start_parameter =
-            closest_axis_parameter(pointer_ray, axis_origin, axis_vector(axis))?;
+        let world_axis = transform.rotation() * axis_vector(axis);
+        let start_parameter = closest_axis_parameter(pointer_ray, axis_origin, world_axis)?;
         Ok(Self {
             start_transform: transform,
             axis,
             axis_origin,
             start_parameter,
+            world_axis,
             snap_increment,
         })
     }
 
-    pub fn update(
-        &self,
-        transform: &mut Transform,
-        pointer_ray: Ray,
-    ) -> Result<f32, GestureError> {
-        let parameter =
-            closest_axis_parameter(pointer_ray, self.axis_origin, axis_vector(self.axis))?;
+    pub fn update(&self, transform: &mut Transform, pointer_ray: Ray) -> Result<f32, GestureError> {
+        let parameter = closest_axis_parameter(pointer_ray, self.axis_origin, self.world_axis)?;
         let mut factor = 1.0 + (parameter - self.start_parameter);
         if !factor.is_finite() {
             return Err(GestureError::NonFiniteScaleFactor);
@@ -342,21 +338,13 @@ mod tests {
         );
 
         let mut transform = Transform::default();
-        let drag = AxisRotateDrag::begin(
-            transform,
-            TransformAxis::Z,
-            Vec3::ZERO,
-            start_ray,
-            None,
-        )
-        .unwrap();
+        let drag = AxisRotateDrag::begin(transform, TransformAxis::Z, Vec3::ZERO, start_ray, None)
+            .unwrap();
         let before = transform;
-        assert!(drag
-            .update(
-                &mut transform,
-                ray(Vec3::new(1.0, 0.0, 0.0), Vec3::X),
-            )
-            .is_err());
+        assert!(
+            drag.update(&mut transform, ray(Vec3::new(1.0, 0.0, 0.0), Vec3::X),)
+                .is_err()
+        );
         assert_eq!(transform, before);
     }
 }
