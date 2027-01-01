@@ -350,7 +350,9 @@ impl Scene {
             return false;
         };
         self.undo.push(self.state.clone());
-        if self.undo.len() > self.history_limit { self.undo.remove(0); }
+        if self.undo.len() > self.history_limit {
+            self.undo.remove(0);
+        }
         self.state = next;
         true
     }
