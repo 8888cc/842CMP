@@ -64,6 +64,8 @@ pub enum AssetIoError {
     #[error(transparent)]
     Mesh(#[from] atefortussi_mesh_core::MeshError),
     #[error(transparent)]
+    Transform(#[from] TransformError),
+    #[error(transparent)]
     Scene(#[from] SceneError),
     #[error(transparent)]
     Io(#[from] io::Error),
@@ -163,10 +165,12 @@ pub fn import_obj(scene: &mut Scene, input: &str) -> Result<ImportReport, AssetI
         pending.push((name, Mesh::new(vertices.clone(), faces)?));
     }
 
+    let mut staged_scene = scene.clone();
     let mut object_ids = Vec::with_capacity(pending.len());
     for (name, mesh) in pending {
-        object_ids.push(scene.add_object(name, mesh, Transform::default())?);
+        object_ids.push(staged_scene.add_object(name, mesh, Transform::default())?);
     }
+    *scene = staged_scene;
 
     Ok(ImportReport {
         object_ids,
@@ -206,8 +210,7 @@ fn obj_error(line: usize, message: &str) -> AssetIoError {
 pub fn export_obj<W: Write>(scene: &Scene, mut output: W) -> Result<(), AssetIoError> {
     let mut vertex_offset = 1u64;
     for object in scene.objects() {
-        let matrix = object.transform().matrix()
-            .map_err(atefortussi_mesh_core::MeshError::from)?;
+        let matrix = object.transform().matrix()?;
         writeln!(output, "o {}", safe_obj_name(object.name()))?;
         for vertex in &object.mesh().vertices {
             let world = matrix.transform_point3(*vertex);
