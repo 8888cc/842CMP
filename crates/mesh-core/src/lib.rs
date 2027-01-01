@@ -698,7 +698,8 @@ mod tests {
         let mut transform = Transform::default();
         transform.rotate_world_degrees(Vec3::Z, 89.0).unwrap();
         transform.rotate_world_snapped(Vec3::Z, 0.2, 0.5).unwrap();
-        let expected = Quat::from_rotation_z(1.0);
+        // 0.2 radians rounds to zero at a 0.5-radian snap increment.
+        let expected = Quat::from_rotation_z(89.0_f32.to_radians());
         assert!(transform.rotation().abs_diff_eq(expected, 1.0e-5));
     }
 
