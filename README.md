@@ -9,6 +9,7 @@ This repository is at the foundation stage. The first crate is a renderer-indepe
 - Validated polygon mesh storage
 - Cube primitive generation
 - Mesh bounds
+- World/local translation, axis-constrained transforms, degree-based rotation, and grid/angle snapping
 - Translation, scaling, and matrix transforms
 - Convex polygon fan triangulation
 - Unit tests for topology, bounds, transforms, and invalid indices
