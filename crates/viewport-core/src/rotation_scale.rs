@@ -227,6 +227,49 @@ mod tests {
     }
 
     #[test]
+    fn rotation_drag_moves_object_position_around_world_pivot() {
+        let mut transform = Transform::default();
+        transform.set_position(Vec3::X * 2.0).unwrap();
+        let drag = AxisRotateDrag::begin(
+            transform,
+            TransformAxis::Z,
+            Vec3::ZERO,
+            rotation_ray(0.0),
+            None,
+        )
+        .unwrap();
+
+        drag.update(&mut transform, rotation_ray(std::f32::consts::FRAC_PI_2))
+            .unwrap();
+
+        assert!((transform.position() - Vec3::Y * 2.0).length() < 1.0e-5);
+    }
+
+    #[test]
+    fn scale_drag_tracks_rotated_local_axis_in_world_space() {
+        let mut transform = Transform::default();
+        transform
+            .rotate_world(Vec3::Z, std::f32::consts::FRAC_PI_2)
+            .unwrap();
+        let drag = AxisScaleDrag::begin(
+            transform,
+            TransformAxis::X,
+            Vec3::ZERO,
+            ray(Vec3::new(0.0, 0.0, 5.0), Vec3::NEG_Z),
+            None,
+        )
+        .unwrap();
+
+        let pointer = ray(Vec3::new(0.0, 0.5, 5.0), Vec3::NEG_Z);
+        let factor = drag.update(&mut transform, pointer).unwrap();
+
+        assert!((factor - 1.5).abs() < 1.0e-5);
+        assert!((transform.scale().x - 1.5).abs() < 1.0e-5);
+        assert_eq!(transform.scale().y, 1.0);
+        assert_eq!(transform.scale().z, 1.0);
+    }
+
+    #[test]
     fn rotation_drag_snaps_and_handles_angle_wraparound() {
         let mut transform = Transform::default();
         let drag = AxisRotateDrag::begin(
