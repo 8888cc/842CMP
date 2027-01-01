@@ -25,23 +25,25 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
         return Err(AssetIoError::InputTooLarge);
     }
 
-    let mut limits = fbx_rs::Limits::default();
-    limits.max_input_bytes = super::MAX_INPUT_BYTES;
-    limits.max_allocation = MAX_FBX_ALLOCATION;
-    limits.max_decompressed_bytes = MAX_FBX_DECOMPRESSED;
-    limits.max_array_elements = 6_000_000;
-    limits.max_nodes = 1_000_000;
-    limits.max_properties = 2_000_000;
-    limits.max_objects = 100_000;
-    limits.max_connections = 500_000;
-    limits.max_string_length = 1024 * 1024;
-    limits.max_animation_keys = 1_000_000;
-    limits.max_deformer_work = 4_000_000;
-    limits.max_animation_work = 4_000_000;
-    limits.max_meshes = 20_000;
-    limits.max_layers = 100_000;
-    limits.max_face_vertices = 100_000;
-    limits.max_triangulation_work = 4_000_000;
+    let limits = fbx_rs::Limits {
+        max_input_bytes: super::MAX_INPUT_BYTES,
+        max_allocation: MAX_FBX_ALLOCATION,
+        max_decompressed_bytes: MAX_FBX_DECOMPRESSED,
+        max_array_elements: 6_000_000,
+        max_nodes: 1_000_000,
+        max_properties: 2_000_000,
+        max_objects: 100_000,
+        max_connections: 500_000,
+        max_string_length: 1024 * 1024,
+        max_animation_keys: 1_000_000,
+        max_deformer_work: 4_000_000,
+        max_animation_work: 4_000_000,
+        max_meshes: 20_000,
+        max_layers: 100_000,
+        max_face_vertices: 100_000,
+        max_triangulation_work: 4_000_000,
+        ..fbx_rs::Limits::default()
+    };
 
     let imported = fbx_rs::load_with_limits(input, &fbx_rs::LoadOptions::default(), &limits)
         .map_err(|error| AssetIoError::Fbx(error.to_string()))?;
@@ -103,7 +105,7 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
         }
 
         let mut faces = Vec::with_capacity(source_triangles.len() / 3);
-        for triangle in source_triangles.chunks_exact(3) {
+        for triangle in source_triangles.chunks(3) {
             let mut face = Vec::with_capacity(3);
             for &corner in triangle {
                 let corner_index =
