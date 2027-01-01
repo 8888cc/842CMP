@@ -4,17 +4,19 @@ A Rust-first, mobile-focused 3D modeling project. The goal is a familiar desktop
 
 ## Current status
 
-The repository is at the foundation stage and contains two renderer-independent crates:
+The repository contains three renderer-independent crates:
 
 - **mesh-core** — validated polygon meshes, cube primitives, bounds, transforms, snapping, triangulation, and geometry regression tests.
-- **viewport-core** — normalized pointer rays, stable ray-to-axis projection, active-object/tool selection state, and transactional axis-constrained move gestures.
+- **viewport-core** — normalized pointer rays, stable ray-to-axis projection, active-tool state, and transactional axis-constrained move, rotate, and scale gestures.
+- **scene-core** — stable object IDs, validated object creation, duplication, rename/removal, multi-selection, shared mesh ownership, and bounded undo/redo snapshots.
 
-The viewport interaction crate deliberately has no graphics or UI dependency. It provides deterministic input math that a future touch-first renderer can consume. Rotate/scale gesture handling, scene storage, rendering, and Android integration are not implemented yet. This repository is not an installable APK.
+The scene and interaction crates deliberately have no graphics or UI dependency. They provide deterministic foundations for a future touch-first renderer. Rendering, editor UI, scene serialization, and Android integration are not implemented yet. This repository is not an installable APK.
 
 ## Architecture
 
 - **mesh-core** — CPU-side geometry and modeling operations.
 - **viewport-core** — renderer-independent pointer/ray math and transform gesture state.
+- **scene-core** — object registry, selection, object editing, and undo/redo state.
 - **viewport** — planned renderer and camera controls, with a low-end GLES-compatible path.
 - **editor-ui** — planned touch-first workspace, tool shelf, hierarchy, and properties.
 - **android** — planned 64-bit Android packaging and lifecycle integration.
