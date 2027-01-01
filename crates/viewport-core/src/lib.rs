@@ -291,7 +291,8 @@ mod tests {
             Vec3::ZERO,
             ray(Vec3::new(0.0, 0.0, 5.0), Vec3::NEG_Z),
             None,
-        ).unwrap();
+        )
+        .unwrap();
         transform.move_by(Vec3::splat(9.0)).unwrap();
         drag.cancel(&mut transform);
         assert_eq!(transform.position(), Vec3::new(4.0, 0.0, 0.0));
