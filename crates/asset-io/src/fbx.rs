@@ -111,8 +111,8 @@ pub fn import_fbx(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
                 let position_index = *corner_positions.get(corner_index).ok_or_else(|| {
                     AssetIoError::Fbx("triangle references a missing polygon corner".into())
                 })?;
-                let position_index_usize = usize::try_from(position_index)
-                    .map_err(|_| AssetIoError::GeometryLimit)?;
+                let position_index_usize =
+                    usize::try_from(position_index).map_err(|_| AssetIoError::GeometryLimit)?;
                 if position_index_usize >= vertices.len() {
                     return Err(AssetIoError::Fbx(
                         "polygon corner references a missing control point".into(),
