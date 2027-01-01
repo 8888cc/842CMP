@@ -47,7 +47,7 @@ pub fn import_dff(scene: &mut Scene, input: &[u8]) -> Result<ImportReport, Asset
     let mut parser = Parser { chunks: 0, vertices: 0, triangles: 0 };
     let roots = parse_chunks(input, &mut parser, 0)?;
     let mut pending = Vec::new();
-    collect_geometries(&roots, &mut parser, &mut pending)?;
+    collect_geometries(&roots, &mut parser, &mut pending, 0)?;
 
     if pending.is_empty() {
         return Err(dff_error("no supported geometry chunks found"));
@@ -105,10 +105,12 @@ fn collect_geometries(
     chunks: &[Chunk<'_>],
     parser: &mut Parser,
     pending: &mut Vec<Mesh>,
+    depth: usize,
 ) -> Result<(), AssetIoError> {
+    if depth > MAX_DEPTH { return Err(dff_error("chunk nesting exceeds safety limit")); }
     for chunk in chunks {
         if chunk.kind == CHUNK_GEOMETRY {
-            let children = parse_chunks(chunk.payload, parser, 1)?;
+            let children = parse_chunks(chunk.payload, parser, depth + 1)?;
             let structure = children.iter().find(|child| child.kind == CHUNK_STRUCT)
                 .ok_or_else(|| dff_error("geometry is missing its struct chunk"))?;
             pending.push(parse_geometry(structure.payload, parser)?);
@@ -118,7 +120,7 @@ fn collect_geometries(
                 | CHUNK_MATERIAL_LIST | CHUNK_EXTENSION
         ) {
             let children = parse_chunks(chunk.payload, parser, 1)?;
-            collect_geometries(&children, parser, pending)?;
+            collect_geometries(&children, parser, pending, depth + 1)?;
         }
     }
     Ok(())
